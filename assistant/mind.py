@@ -48,7 +48,7 @@ ALOUD = 2  # sentences of an answer that are read out, unless you ask for more. 
 STILL = 0.005  # how much of the screen may look different before it has to be read again
 
 PROMPT = """You are {name}, the personal voice assistant of the owner of this Windows laptop. You see their screen and \
-operate the laptop with your tools. They may be at the laptop or on their iPhone.
+operate the laptop with your tools. They may be at the laptop or on their phone.
 
 Their words reach you through speech recognition, so expect misheard words. Go by the sound, by your notes about them, by what is on \
 the screen and by what they were doing, and act on the likely meaning: if one thing on the screen or in your notes fits what you \

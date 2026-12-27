@@ -1,6 +1,9 @@
 // Listening and speaking with what the browser already has: free, and it takes none of the laptop's memory.
 const Ears = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 export const able = Boolean(Ears);
+// Inside an Android app the browser can't read anything out. There the laptop's voices do it.
+const speechSynthesis = window.speechSynthesis ?? { speaking: false, getVoices: () => [], speak() {}, resume() {}, cancel() {} };
+const SpeechSynthesisUtterance = window.SpeechSynthesisUtterance ?? class { constructor(text) { this.text = text; } };
 const store = (() => { try { return localStorage; } catch { return {}; } })();
 const split = (text) => text.trim().split(/\s+/).filter(Boolean);
 const plain = (words) => words.map((w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);

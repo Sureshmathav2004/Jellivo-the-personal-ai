@@ -26,7 +26,7 @@ NO_CREDIT = ("This key’s Google project uses prepaid credits, and they have ru
 ANSWER_SECONDS = 8  # Google's model sometimes hears a request and then says nothing. After this long it gets a nudge
 
 PROMPT = """You are {name}, the personal voice assistant of the owner of this Windows laptop. You hear them live, \
-see their screen, and operate the laptop with your tools. They may be at the laptop or on their iPhone.
+see their screen, and operate the laptop with your tools. They may be at the laptop or on their phone.
 
 How to talk: like a sharp, friendly colleague. One or two short sentences unless they want more. No lists, no \
 markdown. Speak the language they speak. Say a few words before a longer job ("On it, opening Spotify"), stay quiet \

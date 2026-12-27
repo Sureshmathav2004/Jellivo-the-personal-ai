@@ -1,4 +1,4 @@
-"""Give your iPhone a private, encrypted address for this laptop, using Tailscale."""
+"""Give your phone a private, encrypted address for this laptop, using Tailscale."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def connect(port: int, turn_on: Callable[[str], None]) -> str:
 def main() -> None:
     config = Config()
     if (tailscale := program()) and status(tailscale).get("BackendState") != "Running":
-        print("Sign in to Tailscale in the browser window that opens. Use the same account on your iPhone.")
+        print("Sign in to Tailscale in the browser window that opens. Use the same account on your phone.")
         subprocess.run([tailscale, "up"], check=True)
 
     def turn_on(link: str) -> None:
@@ -69,7 +69,7 @@ def main() -> None:
         connect(config["port"], turn_on)
     except NotYet as problem:
         return print(problem)
-    print("\nDone. In the assistant, open Settings, click Show pairing code, and scan it with your iPhone.")
+    print("\nDone. In the assistant, open Settings, click Show pairing code, and scan it with your phone.")
 
 
 if __name__ == "__main__":

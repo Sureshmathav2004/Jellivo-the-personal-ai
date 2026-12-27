@@ -52,7 +52,7 @@ const subscription = async () => (await (await navigator.serviceWorker?.getRegis
 const same = (sub) => { const k = sub.options?.applicationServerKey; return !k || btoa(String.fromCharCode(...new Uint8Array(k))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === pushKey; };
 async function showPush(app) {
   $('push').disabled = !able;
-  if (!able) { $('push-note').textContent = app ? 'This needs iOS 16.4 or newer.' : 'This works in the icon on your Home Screen, not in Safari.'; return; }
+  if (!able) { $('push-note').textContent = window.novaAndroid ? 'The Android app can’t do this yet. The laptop still rings.' : app ? 'This needs iOS 16.4 or newer.' : 'This works in the icon on your Home Screen, not in Safari.'; return; }
   const sub = await subscription();
   $('push').checked = Boolean(sub && Notification.permission === 'granted' && same(sub));
   if ($('push').checked) send({ t: 'push_on', again: true, subscription: sub.toJSON() }); // the laptop may have forgotten it
@@ -77,7 +77,7 @@ export function pushState(m) { $('push').checked = m.on; $('push-note').textCont
 // ---- history and fix list -----------------------------------------------------
 function entry(e, ...buttons) {
   const more = [...e.did, e.answer && `“${e.answer}”`, e.meant && `You meant: ${e.meant}`].filter(Boolean);
-  return make('li', { className: 'entry' }, make('small', { textContent: e.asked ? `${clock(e.ts)}, on the ${e.place}` : clock(e.ts) }), make('b', { textContent: e.asked || 'Reminder' }),
+  return make('li', { className: 'entry' }, make('small', { textContent: e.asked ? `${clock(e.ts)}, on the ${e.place === 'iPhone' ? 'phone' : e.place}` : clock(e.ts) }), make('b', { textContent: e.asked || 'Reminder' }),
     ...more.map((text) => make('p', { textContent: text })), make('div', { className: 'row' }, ...buttons));
 }
 function byDay(list, show) {

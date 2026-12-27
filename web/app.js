@@ -9,7 +9,8 @@ import * as job from './job.js?15';
 import * as plan from './limit.js?15';
 const $ = (id) => document.getElementById(id);
 const store = (() => { try { return localStorage; } catch { return {}; } })();
-const app = navigator.standalone === true; // opened from the Home Screen
+const android = window.novaAndroid; // the Android app, see android/
+const app = navigator.standalone === true || Boolean(android); // opened from the Home Screen
 let ws, role, retry = 0, hasKey = false, mind = 'claude', [token, ...wishes] = location.hash.slice(1).split('&');
 let talkSoon = wishes.includes('talk'), aside = wishes.includes('aside'); // aside: this window is hidden, you see only the jellyfish on your desktop
 if (token.length > 20) { store.token = token; history.replaceState(null, '', '/'); }
@@ -45,6 +46,7 @@ function connect() {
   ws.onclose = ({ code }) => {
     if (talking) stopTalking(false);
     if (code === 4401) {
+      android?.unpaired();
       $('hint').textContent = app ? 'Scan the code on your laptop again with the camera, then add a new icon from Safari.' : role === 'phone' ? 'Scan the code on your laptop again.' : 'Open this page from the laptop, or scan the code there.';
       return status('Not paired', 'lost');
     }
@@ -152,7 +154,7 @@ const on = {
   key_saved() { hasKey = true; $('key-note').textContent = 'Saved. Close this and start talking.'; $('key').value = ''; },
   pairing(m) {
     $('qr').innerHTML = m.svg; // made by this laptop's own server
-    $('qr').append('Scan with the Personal AI app, or with the Camera app to use Safari. Treat it like a password.');
+    $('qr').append('Scan with the Personal AI app, or with the phone’s camera to use its browser. Treat it like a password.');
   },
   pairing_note(m) { $('qr').textContent = m.text; },
   notes(m) { log.routines(m.routines); about.notes(m); },
@@ -297,7 +299,7 @@ async function startTalking() {
     if (role === 'laptop') send({ t: 'echo', gone: String(stream.getAudioTracks()[0].getSettings().echoCancellation) });
     takeSound(() => mind !== 'claude' || far || own.only()); // else the browser listens itself, below
     lendNoMore();
-    talking = true; send({ t: 'voice', on: true }); $('hold').hidden = role !== 'phone'; hold('');
+    talking = true; android?.talking(true); send({ t: 'voice', on: true }); $('hold').hidden = role !== 'phone'; hold('');
     if (mind === 'claude') listen();
     if (role === 'phone') awake = await navigator.wakeLock?.request('screen').catch(() => null); // the screen stays on while you talk
     $('orb').setAttribute('aria-pressed', 'true'); $('orb').setAttribute('aria-label', 'Stop talking');
@@ -364,7 +366,7 @@ function silent() {
 function stopTalking(tell = true) {
   speech.deaf(); speech.hush(); hold(''); $('hold').hidden = true;
   closeMic(); awake?.release(); awake = null; far = false;
-  talking = false; level(0); voice(false); player.hush(); speaker?.port.postMessage('hush');
+  talking = false; android?.talking(false); level(0); voice(false); player.hush(); speaker?.port.postMessage('hush');
   if (tell) send({ t: 'voice', on: false });
   if (laptopSound) session('playback');
   $('orb').setAttribute('aria-pressed', 'false'); $('orb').setAttribute('aria-label', 'Start talking');
@@ -396,7 +398,7 @@ $('pair').onclick = () => send({ t: 'pair' });
 $('autostart').onchange = ({ target }) => send({ t: 'autostart', on: target.checked });
 $('quit').onclick = ({ target }) => { // it asks once more, because the iPhone can't turn it on again
   if (target.dataset.sure) return send({ t: 'quit' });
-  const name = target.textContent; target.dataset.sure = 'yes'; target.textContent = 'Sure? Your iPhone can’t start me again';
+  const name = target.textContent; target.dataset.sure = 'yes'; target.textContent = 'Sure? Your phone can’t start me again';
   setTimeout(() => { delete target.dataset.sure; target.textContent = name; }, 5000);
 };
 $('unpair').onclick = () => send({ t: 'unpair' });
@@ -447,7 +449,7 @@ $('sound-check').onclick = async () => {
     box.append(document.createElement('br'), ...[1, 2, 3, 4, 0].map((n) => Object.assign(document.createElement('button'), { type: 'button', textContent: n || 'None', onclick: () => {
       through(n ? player.WAYS[n - 1] : before); if (n) store.way = way;
       send({ t: 'sound_check', heard: n, facts });
-      box.textContent = n ? 'Good. That’s how I’ll speak from now on.' : 'Then something on the iPhone keeps it silent. Swipe down from the top right corner: turn off silent mode (the bell) and Bluetooth, push the volume up, and try again.';
+      box.textContent = n ? 'Good. That’s how I’ll speak from now on.' : 'Then something on the phone keeps it silent. Swipe down from the top: turn off silent mode (the bell) and Bluetooth, push the volume up, and try again.';
     } })));
   } catch (error) { box.textContent = `That didn’t work: ${error.message}`; send({ t: 'sound_check', heard: -1, facts: { ...facts, error: `${error.name} ${error.message}` } }); } finally { checking = false; if (!playing) audio?.suspend(); }
 };

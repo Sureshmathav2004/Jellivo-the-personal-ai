@@ -88,19 +88,28 @@ More that is good to know:
 - **Only your voice.** In Settings you can teach Nova your voice, so that it leaves out other people and the television. This is a convenience, not a lock.
 - **In the background.** In many apps, Nova works behind your window, so you can go on with something else.
 
-## Use it from your iPhone
+## Use it from your phone
 
-You see the laptop's screen on the phone and talk to Nova from anywhere.
+You see the laptop's screen on your iPhone or Android phone, tap on it to click, and talk to Nova from anywhere.
 
-1. Install [Tailscale](https://apps.apple.com/app/tailscale/id1470499037) on the iPhone and sign in.
-2. On the laptop, double-click **`Connect iPhone.cmd`** and sign in to the same account.
-3. In Nova's Settings, choose **Show pairing code** and scan it with the iPhone's camera.
-4. In Safari, tap **Share > Add to Home Screen** to open it like an app.
+1. Install Tailscale on the phone ([iPhone](https://apps.apple.com/app/tailscale/id1470499037), [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn)) and sign in.
+2. On the laptop, double-click **`Connect iPhone.cmd`** (it is the same for Android) and sign in to the same account.
+3. In Nova's Settings, choose **Show pairing code**. It is a secret: whoever scans it can use your laptop.
+
+Then, on an **iPhone**: scan the code with the camera. In Safari, tap **Share > Add to Home Screen** to open it like an app.
+
+On **Android** (11 or newer), use the app:
+
+1. On this page, open **Actions > Android app**, choose the newest run with a green tick, and download **PersonalAI-Android** at the bottom. GitHub asks you to sign in for that.
+2. Unzip it, send `PersonalAI.apk` to the phone, open it there, and allow the installation.
+3. In the app, tap **Scan the code**. If your phone has no Google Play services, paste the link instead.
+
+It keeps listening and speaking while the phone is locked, until you tap Stop. Reminders ring on the laptop, and in the app only while it is open. Each download is signed with another key, so remove the old app before you install a newer one.
 
 The connection stays inside your own Tailscale network. The laptop has to be on, awake and unlocked.
 
-The `ios` folder also holds a small native app, which adds voice while the phone is locked, Siri and the Action button. To build it, fork this repository, run **Actions > iPhone app**, and
-download `PersonalAI`. It is unsigned, so you install it with your own Apple ID, for example with [Sideloadly](https://sideloadly.io).
+**The native iPhone app** in the `ios` folder is optional. It adds voice while the phone is locked, Siri and the Action button. Download `PersonalAI` from **Actions > iPhone app** in the same way.
+It is unsigned, so you install it with your own Apple ID, for example with [Sideloadly](https://sideloadly.io).
 
 ## Safety and privacy
 
@@ -116,7 +125,7 @@ Nova can use your mouse, keyboard and files, so please read this part.
 
 ```text
  your voice ──> Chrome (speech to text) ─┐
- your iPhone ──> Tailscale ──────────────┤
+ your phone ───> Tailscale ──────────────┤
                                          v
                       Nova's local server (server.py)
                                          │
@@ -134,8 +143,9 @@ Nova can use your mouse, keyboard and files, so please read this part.
 | Where | What |
 |---|---|
 | `assistant/` | The program, in Python. Start with `tools.py` for what Nova can do and `mind.py` for how Claude is used |
-| `web/` | Nova's window and the iPhone page: plain HTML, CSS and JavaScript, no build step |
+| `web/` | Nova's window and the page for phones: plain HTML, CSS and JavaScript, no build step |
 | `ios/` | The optional iPhone app, in Swift |
+| `android/` | The Android app, in Kotlin. It shows the page from `web/`, and adds pairing and voice behind the lock screen. `./gradlew assembleDebug` builds it |
 | `tests/` | `uv run python -m pytest`. Checks what other AIs may do, without touching your screen |
 
 **Adding a tool:** describe it in `DECLARATIONS` in `assistant/tools.py` and write a method called `do_<name>`. To offer it to other AIs too, add its name to `LENT` in `assistant/mind.py`.
