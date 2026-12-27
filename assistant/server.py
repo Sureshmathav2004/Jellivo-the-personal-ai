@@ -14,6 +14,7 @@ import re
 import secrets
 import time
 import webbrowser
+from difflib import SequenceMatcher
 from typing import Callable
 from urllib.parse import urlsplit
 
@@ -24,10 +25,12 @@ from . import agent, autostart, connect_phone, heed, notice, push, reminders, vo
 from .aside import Aside
 from .brain import STOP, Brain
 from .claude import Toolbox
+from .coders import AWAY_SECONDS, LOOK_SECONDS as CODERS_SECONDS, News, away
 from .config import AI_KEY, PHONES, WEB, Config
 from .desktop import WINDOWS, Desktop
 from .ears import Ears
 from .instant import understand
+from .lecture import Lecture
 from .loopback import Loopback
 from .softer import Softer
 from .sound import _worker as sound_worker
@@ -37,6 +40,7 @@ from .hey import Listener, spoke
 from .ownvoice import LEAST_SECONDS, SENTENCES, Lesson, OwnVoice
 from .watch import LOOK_SECONDS, Lost
 
+WAS_ME = re.compile(r"\W*(?:(?:nova|hey|yes|yeah|no|okay|ok|hello|but)\W+)*(?:that|it|this)(?:'s| was| is|’s) me(?: (?:talking|speaking|again|only))?(?:\W+nova)?(?:\W+(.*))?", re.I | re.S)
 MIC, SPEECH, SCREEN, LAPTOP = b"\x01", b"\x02", b"\x03", b"\x04"
 CALL_SECONDS = 25  # from the name until a page listens. Chrome may have to start first
 SOFT_SECONDS, SOFT_CALL_SECONDS, SOFT_WORK_SECONDS = 3, 12, 8  # how long a video stays softer after your last word, after the name, and at most while it works
@@ -85,6 +89,7 @@ class Server:
         self.ears = Ears(lambda: [c for c in self.clients if c.hears])
         self.aside = Aside(lambda *what: self.desktop.creature and self.desktop.creature.note(*what), config["name"])
         self.aside.lent = lambda page: self.ears.page is page
+        self.lecture = Lecture(config.data, lambda text: self.tell_everywhere_here(text), lambda: self.later(self.lecture_over()))
         self.open_window: Callable[[bool], None] = lambda talk=False: None  # Nova's own window, and begin to listen
         self._opened = -60.0
         self.own = OwnVoice(config.data / "voice.npz")
@@ -128,6 +133,7 @@ class Server:
         brain = kind(self.config, self.desktop, self.memory, self.broadcast, self.speak, self.http_options)
         brain.job_over = self.job_over
         brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Nova, yes” or “no”".replace("Nova", self.config["name"])
+        brain.tools.lecture = self.lecture
         brain.stays = lambda: bool(self.speaker and self.speaker.role == "laptop")
         brain.tools.rung, brain.tools.answer_reminder = lambda: [c["text"] for c in self.ringing.values()], self.answer_reminder
         brain.tools.not_me = lambda: self.own.not_me() if self.guarded else ""
@@ -191,6 +197,9 @@ class Server:
         self._loop = asyncio.get_running_loop()
         self.later(self.watch_reminders())
         self.later(self.watch_things())
+        self.later(self.watch_coders())
+        if WINDOWS:
+            self.later(self.brain.tools.copies.watch())
         self.later(self.read_out())
         self.show_creature()
         self.await_name()
@@ -426,6 +435,27 @@ class Server:
             self.hush()
             self.later(self.brain.read(text))
 
+    async def after_all(self, text: str) -> bool:
+        """ "That was me", said instead of pressing the button. What was left out counts then, and so does what you say after it."""
+        if not (found := WAS_ME.fullmatch(text)):
+            return False
+        rest, own, brain = (found[1] or "").strip(), self.own, self.brain
+        lately = own.refused and time.monotonic() - own.refused_at < 60
+        if not lately and rest:
+            return False
+        said = self.brain.put_right(await own.was_me(max(own.refused))) if lately else ""
+        if not said:
+            self.brain.play("Okay.")
+        elif brain.tools.pending and own.refused_at > brain.tools.asked_at and brain.reply(said, True):
+            said = ""
+        if rest and SequenceMatcher(None, rest.lower(), said.lower()).ratio() < 0.6:
+            said = f"{said}. {rest}" if said else rest
+        elif rest:
+            said = rest  # you said it once more
+        if said:
+            self.later(brain.read(said))
+        return True
+
     async def turn_off(self) -> None:
         for client in list(self.clients):
             await client.ws.send_json({"t": "bye"})
@@ -439,6 +469,7 @@ class Server:
         self.name.stop()
         await self._loud_again() if WINDOWS else None
         self.ears.close()
+        self.lecture.end()
         self.aside.close()
         await self.brain.close()
         for client in list(self.clients):
@@ -452,11 +483,26 @@ class Server:
         if self.desktop.creature:
             self.desktop.creature.heed(message)
         for client in self.clients:
-            if client.role != "ears":
+            if client.role not in ("ears", "lecture"):
                 client.push(message)
+
+    def tell_everywhere_here(self, text: str) -> None:
+        self.broadcast({"t": "note", "text": text})
+        self.later(self.on_windows(self.config["name"], text))
+
+    async def lecture_over(self) -> None:
+        """The video ended, and nobody said so."""
+        try:
+            done = await self.brain.tools.do_stop_notes(show=False)
+        except Exception as error:
+            print("lecture:", type(error).__name__, error)
+            return self.tell_everywhere_here(f"No notes: {str(error)[:200]}")
+        self.tell_everywhere_here(done["result"])
 
     def speak(self, what: bytes | str) -> None:
         """Sound, or a sentence. An iPhone gets that as sound too, the window on the laptop reads it out itself."""
+        if isinstance(what, str) and self.speaker and self.speaker.role == "laptop":
+            self.lecture.says(what)
         if self.speaker and self.speaker.voice and isinstance(what, str):
             self._to_read.put_nowait((self.speaker, what))
         elif self.speaker:
@@ -567,6 +613,29 @@ class Server:
         if job:
             self.job_over("Your Claude limit is full again", f"Say “go on with the job”, and I’ll finish it: {job}.")
 
+    async def watch_coders(self) -> None:
+        """Claude Code works by itself, and you hear when it has finished or needs you."""
+        coders, watcher, troubled = self.brain.tools.coders, self.brain.tools.watcher, False
+        while True:
+            await asyncio.sleep(CODERS_SECONDS)
+            if not (self.config["coders"] or coders.wanted):
+                continue
+            try:
+                for news in await asyncio.get_running_loop().run_in_executor(watcher.thread, coders.look):
+                    self.about_claude(news)
+            except Exception as error:
+                if not troubled:
+                    print("coders:", type(error).__name__, error)
+                troubled = True
+
+    def about_claude(self, news: News) -> None:
+        say = f"{news.title}. {news.text}" if self.config["read_reminders"] and not getattr(self.brain, "dictation", False) else ""
+        self.memory.log(RANG, f"told you: {news.title}")
+        self.broadcast({"t": "note", "text": f"{news.title}. {news.text}"})
+        self.later(self.on_windows(news.title, news.text, say))
+        if away() >= AWAY_SECONDS:
+            self.job_over(news.title, news.text)
+
     def job_over(self, title: str, note: str) -> None:
         """A big job took a while, so you may have gone away meanwhile."""
         for phone in self.memory.phones():
@@ -619,7 +688,7 @@ class Server:
     def stay_awake(self) -> None:
         """No falling asleep while a phone is connected, while something is being watched, or while plugged in with a reminder ahead."""
         busy = any(c.role == "phone" for c in self.clients)
-        waiting = not busy and bool(self.memory.watches())
+        waiting = not busy and (bool(self.memory.watches()) or self.lecture.on)
         if waiting or not busy and self.memory.reminders(time.time() + AWAKE_SECONDS):
             import psutil
 
@@ -665,6 +734,8 @@ class Server:
                 role = "phone"
             if role == "laptop" and hello.get("only") == "ears":
                 role = "ears"
+            if role == "laptop" and hello.get("only") == "lecture":
+                role = "lecture"
             hears = role in ("laptop", "ears") and hello.get("hears") is True
             aside = role == "laptop" and hello.get("aside") is True
         except (TypeError, ValueError, AttributeError, asyncio.TimeoutError):
@@ -677,6 +748,8 @@ class Server:
         client.aside = aside
         client.app = "android" if "Android" in request.headers.get("User-Agent", "") else "iphone"
         self.clients.add(client)
+        if role == "lecture":
+            self.lecture.came(client)
         self.stay_awake()
         pump = asyncio.create_task(client.pump())
         client.push({"t": "welcome", "role": role, "name": self.config["name"], "eyes": self.brain.eyes_on,
@@ -685,7 +758,7 @@ class Server:
                      "hotkey": self.config["hotkey"], "hotkey_free": self.shortcut_free, "autostart": autostart.is_on(),
                      "hey": self.hey(), "routines": self.memory.routines(), "reminders": self.memory.reminders(), "town": self.config["town"],
                      "watches": [{"id": w["id"], "what": w["what"]} for w in self.memory.watches()],
-                     "habits": self.memory.habits(), "ways": self.brain.tools.ways.listed(), "learn": bool(self.config["learn"]), "doing": getattr(self.brain, "doing", ""),
+                     "habits": self.memory.habits(), "ways": self.brain.tools.ways.listed(), "learn": bool(self.config["learn"]), "copies": bool(self.config["copies"]), "coders": bool(self.config["coders"]), "doing": getattr(self.brain, "doing", ""),
                      "read_reminders": bool(self.config["read_reminders"]), "my_voice": self.my_voice(),
                      "voices": voice.voices() if role == "phone" else [],
                      "push_key": push.b64(push.public(push.load(self.config.push_key()))) if role == "phone" else ""})
@@ -723,6 +796,7 @@ class Server:
                 if task:
                     task.cancel()
             self.play_here(client, False)
+            self.lecture.gone(client)
             if self.learner is client:
                 self.teach(client, False)
             if self.aside.page is client:
@@ -740,6 +814,8 @@ class Server:
     async def handle(self, client: Client, m: dict, straight: bool = False) -> None:
         """straight: the phone's words, from the page that listens for it. The way over the phone and back would take as long as the network does, twice."""
         d, kind, tools = self.desktop, m["t"], self.brain.tools
+        if kind in ("say", "partly", "paused") and not m.get("typed") and hasattr(self.brain, "put_right"):
+            m = {**m, "text": self.brain.put_right(str(m["text"])[:4000])}
         if kind in ("say", "partly", "paused") and not m.get("typed") and not straight and client is self.ears.phone and self.ears.straight:
             return
         if kind in ("say", "partly", "paused") and not m.get("typed") and client.held and not (kind == "say" and getattr(self.brain, "_guess", None)):  # on hold. But what it has begun already, you said before
@@ -772,6 +848,8 @@ class Server:
             print("iPhone's sound check: heard", json.dumps([m["heard"], m["facts"]])[:600])
         elif kind == "say":
             self.hush()
+            if m.get("typed") is not True and self.guarded and self._proven and await self.after_all(str(m["text"])[:4000]):
+                return
             if m.get("typed") is not True and hasattr(self.brain, "reply") and self.brain.reply(str(m["text"])[:4000], self.guarded and self._proven):
                 return
             if about := self.about_reminder(str(m["text"])[:4000], m.get("typed") is True or self.guarded and self._proven):
@@ -787,6 +865,8 @@ class Server:
             self.ears.lend(client, str(m["language"])[:20])
         elif kind == "saying" and client is self.ears.phone and self.ears.page:
             self.ears.page.push({"t": "saying", "text": str(m["text"])[:4000], "on": m["on"] is True})
+        elif kind == "hearing" and client.role == "lecture":
+            self.lecture.hears(str(m["kind"]), str(m["text"])[:4000])
         elif kind == "hearing" and client is self.ears.page:
             phone, how, text = self.ears.phone, str(m["kind"]), str(m["text"])[:4000]
             phone.push({"t": "hearing", "kind": how, "text": text})
@@ -850,6 +930,16 @@ class Server:
             self.config.save()
             self.brain.anew()
             self.broadcast({"t": "learn", "on": self.config["learn"]})
+        elif kind == "coders":
+            self.config.values["coders"] = m["on"] is True
+            self.config.save()
+            self.broadcast({"t": "coders", "on": self.config["coders"]})
+        elif kind == "copies":
+            self.config.values["copies"] = m["on"] is True
+            self.config.save()
+            if not self.config["copies"]:
+                tools.copies.all = []
+            self.broadcast({"t": "copies", "on": self.config["copies"]})
         elif kind == "unwatch":
             tools.unwatch(int(m["id"]))
         elif kind == "mode":
@@ -959,6 +1049,8 @@ class Server:
         if fine and (kind == "say" or not before):
             client.push({"t": "yours"})
         if not fine and (kind == "say" or more and verdict.sure):
+            if kind == "say":
+                print(f"own: left out, {verdict.more:+.2f} from the limit, {verdict.seconds:.1f} s of speech")
             began, when = self._left_out
             text = " ".join(f"{began if time.monotonic() - when < 4 else ''} {text}".split()[-25:])
             self._left_out = text if more else "", time.monotonic()

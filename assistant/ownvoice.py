@@ -99,6 +99,7 @@ class OwnVoice:
         self._resting: asyncio.TimerHandle | None = None
         self.refused: dict[int, tuple[str, str, np.ndarray]] = {}  # the last few: the words, where, and the voice
         self._number = 0
+        self.refused_at = -1e9  # when it last left something out
         self.heard: tuple[str, np.ndarray, bool, float] | None = None  # the last request that was let through: where, the voice, learned from, when
         self.others: list[np.ndarray] = []  # people who sound like you
         self.lesson: Lesson | None = None
@@ -284,6 +285,7 @@ class OwnVoice:
         talk, _ = speech(self._since(self._from))
         self._number += 1
         self.refused[self._number] = text, place, talk[-6 * RATE:]
+        self.refused_at = time.monotonic()
         for old in list(self.refused)[:-3]:
             del self.refused[old]
         return self._number

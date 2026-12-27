@@ -96,8 +96,10 @@ To cut off every connected AI, run `"Connect another AI.cmd" --off` in a termina
 | **Files** | "find my CV", "zip these", "rename it". Nothing is ever overwritten |
 | **Big jobs** | "research this, compare three of them and write a report in Word". It shows its plan and asks before it starts |
 | **Dictation** | "start dictation", then talk. It writes in any app, with commas and without the "um" |
+| **Notes from a video or a lecture** | "take notes", then "stop taking notes". You get short notes as a Word document. Not with Gemini |
+| **What you copied earlier** | "paste the link I copied earlier", "what did I copy today?", "forget what I copied" |
 | **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this" |
-| **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished" |
+| **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished", "tell me when Claude is done" |
 | **Routines** | "watch me", do a job once, say "done", and Nova can repeat it |
 | **Drawing and games** | "draw this picture in Paint", "play the dino game", "solve this sudoku" |
 | **Taking it back** | "undo that", "that was wrong" |
@@ -106,6 +108,9 @@ More that is good to know:
 
 - **It learns.** When you ask for the same thing again and it took the same steps, Nova later does it at once, without the AI. You can see and delete all it has learned under the person button.
 - **Only your voice.** In Settings you can teach Nova your voice, so that it leaves out other people and the television. This is a convenience, not a lock.
+- **It works in fewer steps.** Where the AI is sure of the way, it sends all the steps at once. Nova waits for each page by itself, leaves out what isn't needed, such as a cookie notice that didn't come up, and checks at the end that it worked. A short new request still takes about five seconds, because most of that is the AI thinking.
+- **It copes with words heard wrong.** "Open the cloud" becomes Claude. If you stop in the middle ("click the …"), it waits for the rest. If it left your own voice out, say "that was me".
+- **It tells you when Claude Code is done** or needs you, while you use another app. For this it reads the session files that Claude Code keeps on your laptop, and changes nothing in them. You can turn it off under the person button.
 - **In the background.** In many apps, Nova works behind your window, so you can go on with something else.
 
 ## Use it from your phone
@@ -138,6 +143,8 @@ Nova can use your mouse, keyboard and files, so please read this part.
 - **It asks first.** Buttons such as Send, Buy and Delete, every command, and anything typed into a terminal wait for your **Allow**. It doesn't type into password fields.
 - **It isn't perfect.** An AI can misread the screen, and a web page can contain text that tries to mislead it. Watch it at first, and close private things before you use it.
 - **What leaves your laptop.** Your words and pictures of the screen go to the AI that you use (Anthropic, Google, OpenAI or another). With every agent but Gemini, Chrome's speech recognition sends the sound of your voice to Google. You can turn off "Sees screen".
+- **Notes from a video.** While they are taken, the sound that the laptop plays goes to Google to be turned into words, and the words go to the agent you chose. No sound is kept. In a call, ask the others first.
+- **What you copy.** Nova remembers your last 30 copied texts for a day, only in memory, and forgets them when it closes. The AI sees them only when you ask about them. Passwords and codes are left out where they can be recognised, which isn't always. You can turn it off under the person button.
 - **What stays.** Memories, history, settings and voice numbers are in the `data` folder on your laptop. History is deleted after 90 days. `data` is in `.gitignore`: never publish it.
 - **Who can connect.** Nova listens only on your own laptop. Another AI needs the key from `Connect another AI.cmd`. Treat that key like a password.
 

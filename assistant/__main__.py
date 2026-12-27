@@ -41,11 +41,11 @@ def chrome() -> str | None:
     return installed("Google/Chrome/Application/chrome.exe") or shutil.which("google-chrome")
 
 
-def open_ears(url: str, data: Path) -> subprocess.Popen | None:
-    """A Chrome without a window that only listens for the iPhone. It opens nothing but this server's own page, so it may always use sound."""
+def open_ears(url: str, data: Path, profile: str = "ears") -> subprocess.Popen | None:
+    """A Chrome without a window that only listens, for the iPhone or to a video. It opens nothing but this server's own page, so it may always use sound."""
     if not (browser := chrome()):
         return None
-    return subprocess.Popen([browser, "--headless=new", "--mute-audio", f"--user-data-dir={data / 'ears'}", "--disable-sync", "--use-fake-ui-for-media-stream", *LEAN, url],
+    return subprocess.Popen([browser, "--headless=new", "--mute-audio", f"--user-data-dir={data / profile}", "--disable-sync", "--use-fake-ui-for-media-stream", *LEAN, url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -227,6 +227,7 @@ async def main() -> None:
         return
     url = f"{url.partition('#')[0]}#{config.renew_window_key()}"
     server.ears.open_hidden = lambda: open_ears(f"http://127.0.0.1:{config['port']}/ears.html#{config['laptop_token']}", config.data)
+    server.lecture.open_hidden = lambda: open_ears(f"http://127.0.0.1:{config['port']}/ears.html#{config['laptop_token']}&lecture", config.data, "lecture")
     server.aside.open_hidden = lambda: open_window(url + "&talk&aside", config.data, hidden=True)
     server.open_window = lambda talk=False: open_window(url + "&talk" * talk, config.data)
     listen_for_keys(server, asyncio.get_running_loop())

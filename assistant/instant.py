@@ -14,10 +14,11 @@ from difflib import SequenceMatcher
 from typing import Callable
 from urllib.parse import quote_plus
 
-from . import dictation, lesson, limits, reminders, room, watch
+from . import coders, copied, dictation, lecture, lesson, limits, reminders, room, watch
 from .desktop import BROWSERS, TERMINALS, Desktop, plain
 from .heed import tidy
 from .tools import Tools
+from .words import by_sound
 
 REMEMBERED_SECONDS = 45  # how long "again" means the last command
 BRIEF = """Good morning. [That is a request for the morning brief. You have just told them: "{said}" Now find out the rest: \
@@ -212,6 +213,9 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (dictation.STOP, lambda: Command("dictation", {"on": False}, spoken=True)),
     (limits.ASKED, lambda: Command("claude_limit", {}, spoken=True)),
     (watch.ASKED, lambda: Command("tell_when_done", {"how": "download"}, spoken=True)),
+    (lecture.BEGIN, lambda: Command("take_notes", {}, spoken=True)),
+    (lecture.END, lambda: Command("stop_notes", {}, spoken=True)),
+    (coders.ASKED, lambda: Command("tell_when_claude_done", {}, spoken=True)),
     (r"what are you (?:watching|waiting for|keeping an eye on)", lambda: Command("watches", {}, spoken=True)),
     (lesson.WATCH_ME, lambda: Command("watch_me", {}, spoken=True)),
     (lesson.LEARN, learn),
@@ -267,6 +271,8 @@ def understand(text: str) -> Command | None:
     said = tidy(text.replace("’", "'"))
     if (found := TYPE.fullmatch(text.strip())) and not re.fullmatch(dictation.START, said) and len(found[1].split()) <= 8 and not NOT_LITERAL.search(found[1]):
         return Command("type_text", {"text": found[1], **({"press_enter": True} if found[2] else {})}, writing)
+    if which := copied.asked(said):
+        return Command("paste_copied", which, writing)
     if reminder := reminders.understood(text):
         return Command("remind", reminder, spoken=True)
     for pattern, make in RULES:
@@ -408,6 +414,8 @@ class Instant:
             """ "Paint edge" are two: you can't hear a comma."""
             if app := room.called(name, apps, strictly=True) or room.called(SHORT_NAMES.get(name, name), apps, strictly=True):
                 return [app]
+            if (near := by_sound(name, [a.name for a in apps if a.windows], nearly=True)) and (app := room.called(near, apps, strictly=True)):  # "close the brain"
+                return [app]
             words = name.split()
             return next((one + rest for i in range(len(words) - 1, 0, -1) if (one := those(" ".join(words[:i]))) and (rest := those(" ".join(words[i:])))), [])
         found = [those(n) for n in names]
@@ -417,9 +425,13 @@ class Instant:
         """The title of an open window with this name, which is mostly the end of it."""
         want = f" {plain(SHORT_NAMES.get(name, name))} "
         titles = [t for _, t in await self.tools.hands(self.tools.desktop.windows) if want in f" {plain(t)} "]
+        if not titles:
+            open_now = {t: re.split(r" [-–—] ", t)[-1] for _, t in await self.tools.hands(self.tools.desktop.windows)}
+            near = by_sound(name, open_now.values(), nearly=True)
+            titles = [t for t, app in open_now.items() if app == near]
         return next((t for t in titles if f" {plain(t)} ".endswith(want)), titles[0] if titles else None)
 
-    async def _what_to_open(self, verb: str, name: str) -> tuple[str, dict] | None:
+    async def _what_to_open(self, verb: str, name: str, again: bool = False) -> tuple[str, dict] | None:
         d, name = self.tools.desktop, SHORT_NAMES.get(name, name)
         if verb != "go to" and name != "settings":  # most apps have settings of their own
             apps, want = [app for app, _ in await asyncio.to_thread(d.apps)], plain(name)
@@ -431,6 +443,10 @@ class Instant:
                 return ("open_app", {"name": fitting[0]}) if verb != "switch to" else None
         if verb != "switch to" and (name in SITES or ADDRESS.fullmatch(name)):
             return "open_url", {"url": "https://" + SITES.get(name, name)}
+        if verb != "go to" and name != "settings" and not again:  # "open the cloud"
+            open_now = [re.split(r" [-–—] ", t)[-1] for _, t in await self.tools.hands(d.windows) if t != d.own_title]
+            if near := by_sound(name, apps) or by_sound(name, open_now, nearly=True):
+                return await self._what_to_open(verb, near.lower(), again=True)
         return None
 
 

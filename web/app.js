@@ -1,9 +1,9 @@
 import * as speech from './speech.js?15';
 import * as orb from './orb.js?15';
-import { lend, feed, stop as lendNoMore } from './lend.js?15';
-import * as log from './log.js?15';
+import { lend, feed, stop as lendNoMore } from './lend.js?16';
+import * as log from './log.js?16';
 import * as player from './player.js?15';
-import * as about from './about.js?15';
+import * as about from './about.js?17';
 import * as own from './own.js?15';
 import * as job from './job.js?15';
 import * as plan from './limit.js?15';
@@ -77,7 +77,7 @@ const on = {
     status('Ready');
     showMind(m); on.phone_app({ app: m.phone_app }); $('claude-model').value = m.claude_model; $('own-pointer').checked = m.own_pointer; on.hey(m.hey); showCreature(m.creature);
     $('starts').hidden = m.autostart == null; on.autostart({ on: m.autostart }); $('quit').textContent = `Quit ${m.name}`;
-    own.welcome(m); on.eyes({ on: m.eyes }); on.notes(m); about.learn({ on: m.learn }); on.doing({ what: m.doing }); $('asks').replaceChildren(); on.job({ state: '' }); log.welcome(m, app);
+    own.welcome(m); on.eyes({ on: m.eyes }); on.notes(m); about.learn({ on: m.learn }); about.copies({ on: m.copies }); about.coders({ on: m.coders }); on.doing({ what: m.doing }); $('asks').replaceChildren(); on.job({ state: '' }); log.welcome(m, app);
     voices = m.voices ?? []; sendReader();
     if (role === 'phone') { watch(true); if (laptopSound) send({ t: 'laptop_sound', on: true }); pairIcon(); }
     if (talkSoon) startTalking();
@@ -159,7 +159,7 @@ const on = {
   },
   pairing_note(m) { $('qr').textContent = m.text; },
   notes(m) { log.routines(m.routines); about.notes(m); },
-  learn: about.learn, note_note: about.note,
+  learn: about.learn, copies: about.copies, coders: about.coders, note_note: about.note,
   doing(m) { doing = m.what; about.doing(doing); if (talking && phase === 'listening') status(busyWith[doing] ?? words.listening, 'listening'); scrollDown(); },
   job(m) { job.show(m, send); scrollDown(); },
   limit: plan.show,

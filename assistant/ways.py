@@ -3,7 +3,7 @@
 Each time Claude has done something for you without a hitch, the steps are kept. If the next time they were the same, that is the way to do it, and
 from then on they are taken at once. It also sees what changes in between: after "play Garnet on YouTube" and "play Amber Road on YouTube" it can
 play anything there. Kept are only steps that open, click, type or press something. Never learned: what Nova asks you about first (sending, deleting,
-buying), what you want an answer to, and what means something else each time, such as "open this". If a step isn't possible, or it ends in another
+buying), what you want an answer to, and what means something else each time, such as "open this". "Close this tab" is fine: that is the same key each time. If a step isn't possible, or it ends in another
 app than before, Claude takes over. And what you call wrong, undo or stop is forgotten.
 """
 
@@ -24,14 +24,19 @@ LOOKS = {"look_at_screen", "recall", "find_files", "show_numbers", "hide_numbers
 MISSES = {"click", "switch_window", "minimize_window", "open_app", "open_file"}  # when one of these doesn't find what it is for, it has done nothing
 MOST_STEPS, MOST_WORDS, MOST_IN_BLANK, FIXED_WORDS = 12, 20, 6, 2
 CANDIDATES = 3  # Claude doesn't do a thing the same way each time. So many ways of doing it are kept until one of them comes again
-LONGEST_ANSWER = 20  # words. With more it told you something, which would be missing
+LONGEST_ANSWER = 30  # words. With more it told you something, which would be missing
 KEPT, KEEP_DAYS = 200, 60  # so many ways, and how long one that was seen once waits for the second time
 DOUBT_SECONDS, NO_SECONDS = 120, 20  # how soon "that was wrong" and "undo that" are about the last one, and how soon a mere "no" is
 BLANK, ADDRESS = "{blank}", re.compile(r"\w+://\S*$")
 # It means something else each time, or you want to know something.
 CHANGES = re.compile(r"\b(?:it|its|this|that|these|those|them|they|here|there|he|him|his|she|her|again|same|other|another|one|ones|next|previous|last|latest|newest|new|recent|first|second|third|"
                      r"today|tonight|tomorrow|yesterday|now|current|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|week|month|"
-                     r"some|something|any|anything|random|different|else|more|yes|no|not|don't|dont|undo|instead)\b", re.I)
+                     r"some|something|any|anything|random|different|else|more|yes|no|not|don't|dont|undo|instead|"
+                     r"cheapest|dearest|best|worst|oldest|highest|lowest|biggest|largest|smallest|longest|shortest|nearest|closest|fastest|most|least)\b", re.I)
+# Which one that is can only be told where they are, and only now.
+CHOOSES = re.compile(r"\b(?:cheapest|dearest|best|worst|newest|latest|oldest|highest|lowest|biggest|largest|smallest|longest|shortest|nearest|closest|fastest|(?:most|least) \w+)\b", re.I)
+POINTS = {"it", "its", "this", "that", "here", "now", "current", "next", "previous", "new"}  # these are about what is in front of you,
+WHERE_YOU_ARE = {"press_keys", "scroll", "sound", "wait"}  # and so are these steps
 ASKS = re.compile(r"\s*(?:what|who|whom|whose|when|where|why|which|how|is|are|am|was|were|do|does|did|have|has|had|should|shall|will|tell|read|explain|describe|summari[sz]e|sum|check|compare|count|"
                   r"find out|let me know|translate|remind|remember|learn|watch|write|draw|reply|answer|ask|send|message|text|call|email|mail|delete|remove|buy|order|pay|book|post|share)\b", re.I)
 TOGGLES = re.compile(r"\w|space|f11|caps_?lock|media_play_pause|(?:audio_)?volume_mute|ctrl\+[biu]", re.I)  # the second time these do the opposite
@@ -83,8 +88,14 @@ def shape(steps: list[dict]) -> str:
     return json.dumps([[s["tool"], {k: v.casefold() if isinstance(v, str) else v for k, v in s["args"].items() if k != "what"}] for s in steps if s["tool"] != "wait"], sort_keys=True)
 
 
-def learnable(said: str) -> bool:
-    return 2 <= len(said.split()) <= MOST_WORDS and not CHANGES.search(said) and not ASKS.match(said) and not SECRET.search(said)
+def learnable(said: str, steps: list[dict] | None = None) -> bool:
+    return 2 <= len(said.split()) <= MOST_WORDS and (steps is not None and settled(said, steps) or not CHANGES.search(said)) and not ASKS.match(said) and not SECRET.search(said)
+
+
+def settled(said: str, steps: list[dict]) -> bool:
+    """Do these steps fit the next time too, though it says "this" or "next"? A key such as ctrl+w does, and so does a button that is called "Next"."""
+    pointing = {word.lower() for word in CHANGES.findall(said)}
+    return pointing <= POINTS and all(s["tool"] in WHERE_YOU_ARE or s["tool"] == "click" and pointing & set(re.findall(r"\w+", s["args"]["name"].lower())) for s in steps)
 
 
 def differ(one: str, other: str) -> tuple[str, str, str, str] | None:
@@ -154,7 +165,7 @@ class Ways:
     def seen(self, said: str, trail: Trail, answer: str, ends: str) -> bool:
         """Claude has done this for you. True: from now on it needs no thinking."""
         said, steps = tidy(said), trail.steps
-        self.trouble = (trail.trouble or not 1 <= len(steps) <= MOST_STEPS and f"{len(steps)} steps" or not learnable(said) and "it means something else each time"
+        self.trouble = (trail.trouble or not 1 <= len(steps) <= MOST_STEPS and f"{len(steps)} steps" or not learnable(said, steps) and "it means something else each time"
                         or (len(answer.split()) > LONGEST_ANSWER or answer.rstrip().endswith("?") or FAILED.search(answer)) and "its answer says more than that it is done" or SECRET.search(json.dumps(steps)) and "it is secret"
                         or self.db.execute("SELECT 1 FROM put_aside WHERE what = ?", (f"way {said}",)).fetchone() and "it was deleted")
         if self.trouble:

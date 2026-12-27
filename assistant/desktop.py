@@ -105,6 +105,9 @@ def moving_part(before: bytes, after: bytes) -> float:
     return sum(before[i:i + step] != after[i:i + step] for i in range(0, len(after), step)) / PIECES
 
 
+KINDS = set("the a an and button link icon tab field box menu item checkbox option".split())  # what people add to a control's name
+
+
 def plain(text: str) -> str:
     """Letters and digits only: text read from a picture often gets a dot or a dash wrong."""
     return re.sub(r"[\W_]+", " ", text).strip().casefold()
@@ -662,8 +665,8 @@ class Desktop(Backstage):
             self._wake_page(window)  # a page tells little until somebody has asked, so there is more next time
         return made
 
-    def find(self, name: str, near: Element | None = None) -> Element | None:
-        """The control with this name in the latest reading: exact first, then the tightest partial match."""
+    def find(self, name: str, near: Element | None = None, to_type: bool = False) -> Element | None:
+        """The control with this name in the latest reading: exact first, then the tightest partial match. to_type: of several, the only one that takes text."""
         want = " ".join(name.lower().split())
         words = [e for e in self.elements.values() if e.kind == "Words"]
         controls = [e for e in self.elements.values() if e.kind != "Words"]
@@ -677,6 +680,12 @@ class Desktop(Backstage):
                     and SequenceMatcher(None, plain(e.name), plain(near.name)).ratio() > 0.7]
             return min(same, key=lambda e: abs(e.center[0] - x) + abs(e.center[1] - y), default=None)
         exact = [e for e in everything if e.name.lower() == want] or [e for e in words if plain(want) and plain(e.name) == plain(want)]
+        if len(exact) > 1:  # a link around its own words, or a row around its button's name: one place, so it's the same
+            small = min(exact, key=lambda e: (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]))
+            if all(e.box[0] <= small.box[0] and e.box[1] <= small.box[1] and e.box[2] >= small.box[2] and e.box[3] >= small.box[3] for e in exact):
+                exact = [small]
+        if to_type:
+            exact = fields if len(fields := [e for e in exact if e.kind in ("Edit", "ComboBox")]) == 1 else exact
         if len(exact) > 1 and len({e.box for e in exact}) > 1:
             raise ValueError(f"{len(exact)} controls are called {name!r}. Use the number: "
                              + ", ".join(f"{e.id} {e.kind}" for e in exact[:8]))
@@ -686,14 +695,38 @@ class Desktop(Backstage):
             return alike[0] if len(alike) == 1 else None
         return exact[0] if exact else min(partial, key=lambda e: len(e.name), default=None)
 
-    def locate(self, element: Element | None = None, name: str = "") -> tuple[Element, tuple[int, int]]:
+    def shows(self, name: str, words: bool = False) -> bool:
+        """Is a control or a text with this name in the window in front, or is it in its title? words: also read them from the picture."""
+        if plain(name) and plain(name) in plain(self.window().title):
+            return True
+        self.read_controls(words=words)
+        want, there = plain(name), list(self.elements.values())
+        whole = re.compile(rf"(?<!\w){re.escape(want)}(?!\w)")
+        return bool(want) and (any(whole.search(plain(e.name)) for e in there) or words and bool(whole.search(plain(" ".join(e.name for e in there if e.kind == "Words")))))
+
+    @staticmethod
+    def nearly(name: str, there: list[Element]) -> Element | None:
+        """The one control that is surely meant, though it is written a little differently: "the Search button", "Sign-in" for "Sign in", "Setting" for "Settings".
+
+        Not by how alike they look: "Turn on sound" and "Turn off sound" do, and so do two people's names."""
+        bare = lambda text: "".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in plain(text).split() if w not in KINDS)
+        want = bare(name)
+        fits = [e for e in there if want and bare(e.name) == want]
+        return fits[0] if len({e.box for e in fits}) == 1 else None
+
+    def locate_nearly(self, name: str) -> tuple[Element, tuple[int, int]] | None:
+        """When there is no such control, also after waiting for it."""
+        found = self.nearly(name, [e for e in self.elements.values() if e.kind not in ("Words", "Heading")])
+        return (found, self._clickable_point(found)) if found else None
+
+    def locate(self, element: Element | None = None, name: str = "", to_type: bool = False) -> tuple[Element, tuple[int, int]]:
         """Read the window again right before clicking, so a page that moved can't cause a wrong click."""
         if element and time.monotonic() - self._read_at < 0.15 and self.elements.get(element.id) is element:
             return element, self._clickable_point(element)
         for attempt in range(3):
             # The last look includes the words on the screen, for a button that the app doesn't tell Windows about.
             self.read_controls(words=element.kind == "Words" if element else attempt == 2)
-            found = self.find(name, element)
+            found = self.find(name, element, to_type)
             if found:
                 return found, self._clickable_point(found)
             if attempt == 0 and self._scroll_to(element.name if element else name):

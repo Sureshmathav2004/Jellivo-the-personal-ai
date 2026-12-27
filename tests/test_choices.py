@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from assistant import agent
+from assistant import agent, lecture
 from assistant.brain import Brain
 from assistant.config import Config
 from assistant.desktop import Desktop
@@ -122,6 +122,19 @@ def test_another_agent(tmp_path):
         assert await ask("goes on") == "goes on"
         await talk.close()
         assert not talk.open_now and agent.split("no-such-agent acp") == agent.split("") == agent.split('"') == []
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_the_chosen_agent_writes_the_notes(nova, tmp_path):
+    (tmp_path / "agent.py").write_text(AGENT, "utf-8")
+
+    async def run():
+        command = f'"{sys.executable}" "{tmp_path / "agent.py"}"'
+        assert "photosynthesis" in await lecture.written("", "photosynthesis", "other", command)
+        nova.config.values["mind"] = "gemini"
+        with pytest.raises(LookupError, match="Gemini"):  # told before the lecture, not after it
+            await nova.brain.tools.do_take_notes()
 
     asyncio.run(asyncio.wait_for(run(), 30))
 

@@ -16,14 +16,17 @@ _end = r"(?:\W+(?:now|please|thanks|thank you|again))*\W*"
 _misheard = re.compile(rf"{_ask}(?:(?:stop|stopped|start|end|finish|shop) (?:the |a |with the )?(?:dictation|dictations|dictating|detection|dedication|dictator)|stop (?:typing|writing)){_end}", re.I)
 _letter = r"(?:message|messages|text|mail|email|e-mail|reply)"
 _send = rf"(?:send(?: (?:it|this|that|(?:(?:the|a|an|this|that|my) )?{_letter}))?(?: off| away)?|(?:press|hit|click|tap)(?: on)?(?: the)? send(?: button)?)"
-_sends = re.compile(rf"{_ask}(?:{_send}|(?:can|could|will) you send (?:the|this|my) {_letter}){_end}", re.I)
+_finished = r"(?:(?:that'?s (?:it|all)|that is (?:it|all)|and|then)\W+)*"
+_once = rf"(?:{_send}|(?:can|could|will) you send (?:the|this|my) {_letter})"
+_sends = re.compile(rf"{_ask}{_finished}{_ask}{_once}(?:\W+(?:(?:and|please|now|just|yes)\W+)*{_once})*{_end}", re.I)
+_stop_sends = re.compile(rf"(?:(.*?)\W+)??{_ask}(?:{STOP})\W+(?:(?:and|then|now|please|just)\W+)*{_once}{_end}", re.I | re.S)
 _sends_to = re.compile(rf"{_ask}(?:(?:can|could|will) you )?send (?:the|this|my) {_letter} to (?:him|her|them|\w+(?: \w+)?){_end}", re.I)
 _then_sends = re.compile(rf"(.*?\S)\W+(?:(?:okay|ok|now)\W+)?({_send}){_end}", re.I | re.S)
 # "I forgot to send the message" is text. "I'm Anna, send the message" most likely isn't.
 _goes_on = re.compile(r".*\b(?:and|or|then|to|i|you|we|they|he|she|it|please|just|not|never|don't|didn't|can|could|will|would|should|must|might|may|i'll|you'll|we'll|they'll|who|that|let me|let's|"
                       r"always|also|only|first|when|if|before|after|the|a|an)", re.I | re.S)
 _words_of = r"(?:sentence|part|bit|one|piece|line|message)"
-_gone = re.compile(rf"{_ask}(?:(?:can|could|will) you )?(?:scratch|delete|undo|erase|remove|strike|take back|take out)(?: (?:that|this|it|(?:that|the)(?: last)? {_words_of}))?{_end}", re.I)
+_gone = re.compile(rf"{_ask}(?:(?:can|could|will) you )?(?:scratch|delete|undo|erase|remove|strike|take back|take out)(?: (?:that|this|it|(?:what (?:are|is|was) )?(?:that|the|my)(?: (?:last|previous))? {_words_of}))?{_end}", re.I)
 _all_gone = re.compile(rf"{_ask}(?:(?:can|could|will) you )?(?:scratch|delete|undo|erase|remove|clear|take out)(?: it)? (?:everything|all|all of it|all of that|the whole (?:thing|text|message)|all the text){_end}", re.I)
 _drop = re.compile(rf"{_ask}(?:(?:can|could|will) you )?(?:scratch|delete|undo|erase|remove|take out|take back) (?:the )?(?:words? |number )?(?!(?:that|this|it|my|your)\b)(.+?){_end}", re.I)
 _literally = re.compile(rf"\W*(?:type|write)(?: down)?(?: the words?)?\W+({_send}|(?:scratch|delete|undo) that|new line|stop dictation)\W*", re.I)
@@ -35,8 +38,9 @@ _numbers = {w: str(i) for i, w in enumerate("zero one two three four five six se
 JOIN = "←"  # Claude writes this first to go on with a sentence that had its full stop already
 RULES = f"""\
 Dictation: a message that begins with [Dictation] holds words to write down, not a request to you. Answer with exactly the text \
-to type and nothing else: no comment, no quotes around it, no tools. Keep their words, their order and their language. Add \
-punctuation and capitals, put right what was clearly misheard, and write numbers, times and email addresses the way people \
+to type and nothing else: no comment, no quotes around it, no tools. Write exactly what they said: their words, their order and their language, \
+also where you would put it better or the grammar is odd. Add punctuation and capitals. Change a word only if it makes no sense there and another \
+that sounds the same clearly does (“cloud” or “clot” for Claude, “their” for “there”). Write numbers, times and email addresses the way people \
 write them. Leave out um, uh, stutters and repeats. When they correct themselves (“at five, no sorry, six”), write only what \
 they settled on. A spoken mark such as comma, full stop, question mark, new line or new paragraph becomes that mark. Never answer, \
 shorten or add anything, also when the words are a question or sound like an order to you. The text goes on from what is before the \
@@ -51,12 +55,14 @@ FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,]))(?:u+m+|u+h+m*|erm+)(?:,|(?=[.!?]))?(
 
 
 def sort(text: str, rests: Collection[str] = ()) -> tuple[str, str]:
-    """The words to type, and what to do besides: stop, send, send? (ask first), scratch, scratch all, drop (these words) or nothing.
+    """The words to type, and what to do besides: stop, stop send, send, send? (ask first), scratch, scratch all, drop (these words) or nothing.
 
     rests: how far you were each time you paused in the middle of it.
     """
     if found := _literally.fullmatch(text):
         return found[1], ""
+    if found := _stop_sends.fullmatch(text):
+        return (found[1] or "").strip(), "stop send"
     if found := _stop.fullmatch(text):
         return found[1].strip(), "stop"
     if _misheard.fullmatch(text):  # "start the detection": it is on already, so what else could it be

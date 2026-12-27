@@ -21,7 +21,9 @@ from .config import DEFAULTS
 from .desktop import BROWSERS, WINDOWS, Desktop, Element, Window, plain
 from .document import Writing
 from .drawing import Drawing
-from .files import Filing
+from .coders import Coders, one_sentence
+from .copied import Copies, ago, put
+from .files import Filing, name_for
 from .film import Films
 from .forms import Forms
 from .games import Playing
@@ -30,7 +32,7 @@ from .messages import FIRST_YES, WAITS_SECONDS, Messaging
 from .projects import Coding
 from .undo import SCROLLS, SOUNDS, Done, Undoing, how_to_unpress, rub_out
 from .watch import HOW, Watcher, sentence
-from .ways import Trail, Ways, app, place
+from .ways import CHOOSES, Trail, Ways, app, place
 
 RISKY = re.compile(
     r"\b(send|reply all|post|publish|tweet|submit|buy|pay|purchase|order|checkout|check out|subscribe|donate|transfer|"
@@ -42,15 +44,18 @@ OPENS = {"Edit", "ComboBox", "ListItem", "DataItem", "TreeItem", "TabItem", "Doc
 RISKY_KEYS = [{"ctrl", "enter"}, {"shift", "delete"}, {"cmd", "r"}, {"cmd", "x"}]
 SECRET = re.compile(r"\b(password|passcode|pin|cvv|cvc|security code|card number)\b", re.I)
 APPROVAL_SECONDS = 90
+CHECK_SECONDS = 0.8  # how long it checks that a row of steps has worked, before it says so
+MAYBE_SECONDS = 1.2  # how long a row of steps waits for something that may come up or not
+STEADY_SECONDS = 2  # and how long if the window's controls stay the same meanwhile. Then nothing is loading, and the name is wrong
 LOADING_SECONDS = 5  # how long a row of steps waits for the next control to show up
 QUICK_SECONDS = 1.5  # how long a plain command waits for something to change. A page from the internet takes a moment
 OPENING_SECONDS, STEP_SECONDS = 15, 2  # how long a new window counts as the one that was asked for, and as coming from the last step
 FROZEN_SECONDS = 6  # how long an app that doesn't answer gets to come back
 SLOW_SECONDS = 0.7  # when reading the controls takes longer than this, the screen can have changed meanwhile
 HANDS_FREE = {"sound", "laptop_status", "remember", "forget", "recall", "save_routine", "remind", "reminders", "remind_again", "note_mistake", "not_me",
-              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time"}  # these don't touch the screen
+              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes"}  # these don't touch the screen
 STEP_TOOLS = ("click", "type_text", "press_keys", "scroll", "switch_window", "minimize_window", "open_app", "open_url", "open_file", "wait", "sound")
-UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "watches", "claude_limit", "tell_time"}
+UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "watches", "claude_limit", "tell_time", "copied"}
 # In these, Enter sends what you wrote. Shift+Enter only begins a new line.
 CHATS = {"whatsapp.exe", "whatsapp.root.exe", "slack.exe", "ms-teams.exe", "teams.exe", "discord.exe", "telegram.exe", "signal.exe", "messenger.exe",
          "claude.exe", "chatgpt.exe", "copilot.exe"}
@@ -58,6 +63,7 @@ ASSISTANTS = {"claude.exe", "chatgpt.exe", "copilot.exe"}  # what you ask there 
 CHAT_PAGES = re.compile(r"\b(WhatsApp|Messenger|Discord|Slack|Telegram|Instagram|Microsoft Teams)\b")  # the same in a browser
 SEND_BUTTON = re.compile(r"\W*(?:press enter to )?send(?: (?:now|message|mail|email|reply))?\W*(?:\(.*|ctrl.*)?", re.I)
 SENT = "sent what you dictated"
+TYPED_LETTERS = 3000  # a longer text that you copied is pasted by Windows
 NO_FIELD_SECONDS = 40  # how long dictated words wait until you click where they should go
 NOTED = "put it on the fix list"
 EXPLAIN_SECONDS = 90  # what you say this soon after "that was wrong" is what you meant
@@ -87,7 +93,9 @@ def a(description: str, of: dict) -> dict:
 STEPS = {"type": "array", "description": "In order", "items": {
     "type": "object", "required": ["tool", "args"], "properties": {
         "tool": s("Tool name", enum=list(STEP_TOOLS)),
-        "args": {"type": "object", "description": "That tool's arguments"}}}}
+        "args": {"type": "object", "description": "That tool's arguments"},
+        "if_shows": s("Do this step only if a control or words with this name are on the screen, else leave it out. For what may come up or not, such as a cookie notice"),
+        "unless_shows": s("Do this step only if that is not on the screen")}}}
 SENDS = b("True only if this very step sends a message, posts, pays, buys, installs or deletes for good. The user then has to "
           "allow it, so leave it out for anything else, such as typing, ticking, searching, or Enter in an ordinary field")
 DECLARATIONS = [
@@ -95,13 +103,13 @@ DECLARATIONS = [
          "Pictures from before the user spoke may be out of date, so use this before you say what is or isn't on the screen.",
          read_words=b("Also list the words on the screen. For when you see something that the list leaves out")),
     tool("click", "Click a control. Best: its number from the latest list. In do_steps, for controls that appear only after "
-         "an earlier step: its exact name. Use x and y only for things that are not in the list.", ["what"],
-         what=s("What you are clicking and why, in a few words"), element=n("Number from the latest controls list"),
+         "an earlier step: its exact name. Use x and y only for things that are not in the list.", [],
+         what=s("What you are clicking and why, in a few words. Needed only with x and y"), element=n("Number from the latest controls list"),
          name=s("Exact visible name of the control"),
          x=n("0 (left) to 1000 (right)"), y=n("0 (top) to 1000 (bottom)"),
          button=s("Mouse button", enum=["left", "right", "middle"]), double=b("Double-click"), cannot_undo=SENDS),
     tool("type_text", "Type text. Name the field in `into`, or click it first.", ["text"],
-         text=s("Exact text"), into=s("Name of the field to type in"), replace=b("Clear what is in the field first"), press_enter=b("Press Enter afterwards"), cannot_undo=SENDS),
+         text=s("Exact text"), into=s("Name or number of the field to type in"), replace=b("Clear what is in the field first"), press_enter=b("Press Enter afterwards"), cannot_undo=SENDS),
     tool("fill_form", "Fill in several boxes of a form at once, with all that they told you: text boxes, lists to choose from and boxes to tick. Give it everything they told you, also what you see no box for: a form goes on below what you see, and it finds each box by its name there too. It puts "
          "the text in, checks it, and says which boxes are still empty. It never sends the form.", ["fields"],
          fields=a("In the order of the form", {"type": "object", "properties": {"name": s("The box's name as in the controls list, or for one of several to choose from, the choice's own name"),
@@ -200,7 +208,9 @@ DECLARATIONS = [
          "volume, reminders, notes, moved files. Call it when they want your last step undone. If it can't, you are told what you did."),
     tool("do_steps", "Do several actions in one go, much faster than one by one. Use it whenever you already know the next "
          "steps, such as click a field, type, press enter. It waits for things to load, and stops at the first problem.",
-         ["steps"], steps=STEPS),
+         ["steps"], steps=STEPS,
+         say=s("Only if these steps are the whole task and you are sure of them: what they hear as soon as all of it has worked, such as “It's in the basket.”. Then you needn't answer any more"),
+         done_when=s("With say, only if you know the exact name of a control or the words in the window's title that are there once it has worked. Leave it out otherwise")),
     tool("run_routine", "Repeat a saved routine in one go: a note marked routine.", ["id"], id=n("Number of the note"),
          blank=s("What goes in the place of {blank} this time")),
     tool("save_routine", "Save steps that worked as a routine, so that next time they run at once. Do it when the user asks "
@@ -214,7 +224,8 @@ DECLARATIONS = [
          volume=n("For set: 0 to 100")),
     tool("full_screen", "Make the video in the browser fill the screen, or leave that. It finds the player's button by itself, also while it is hidden, and checks that it worked.", [], on=b("False to leave the full screen")),
     tool("subtitles", "Switch the subtitles of the video in the browser on or off.", ["on"], on=b("True for on")),
-    tool("wait", "Wait for something to load, then look again.", ["seconds"], seconds=n("1 to 10")),
+    tool("wait", "Wait for something to load, then look again.", ["seconds"], seconds=n("1 to 10. With until, the longest: up to 20"),
+         until=s("Go on as soon as a control or words with this name are on the screen")),
     tool("laptop_status", "Battery, memory, disk and processor use."),
     tool("write_message", "Write a WhatsApp message to a person or group by name, also to answer one, or to change one that is waiting: then give all of the new "
          "text. It finds the chat, writes the text and tells the user whom it is for and what it says. It is not sent: that happens without you, when they say "
@@ -226,6 +237,10 @@ DECLARATIONS = [
          draft=s("Only after they have said what to do with a half-written message that is there already", enum=["add", "replace"])),
     tool("read_messages", "Read what is new in WhatsApp, in all chats, or the last messages of one chat. Use this instead of clicking there yourself.",
          chat=s("The person or group. Leave it out for everything that is new"), sure=b("As in write_message")),
+    tool("copied", "What the user has copied lately with Ctrl+C or the menu, the newest first. Use it when they speak of something that they copied before."),
+    tool("paste_copied", "Put one of these where the cursor is, or in the field named in `into`. The newest one goes with ctrl+v as always.", ["number"], number=n("As in copied"),
+         into=s("Name or number of the field")),
+    tool("forget_copied", "Forget everything that they have copied, when they ask for that."),
     tool("open_apps", "Which apps are open and how much memory each of them takes, the largest first. For when the laptop is slow or short of memory. Tell them the "
          "two or three that take most, and ask which ones to close. Never close any that they haven't chosen."),
     tool("close_apps", "Close apps that they have chosen, the way the X does, so that nothing unsaved gets lost.", ["names"],
@@ -252,6 +267,12 @@ DECLARATIONS = [
                "complete. words_go: words that are there now and go away, such as Uploading or Cancel. progress: the window's progress bar is full or gone. "
                "window_closes: a window closes by itself, such as an installer. command_ends: the command in a terminal window", enum=list(HOW)),
          words=s("For words_appear and words_go: the exact words, as short as possible"), window=s("Part of the window's title. Leave it out for the one in front")),
+    tool("take_notes", "Listen to the video, lecture or meeting that the laptop plays, until it is over, and then make short notes of it as a Word document. It hears only what comes out of the laptop, "
+         "not the room. They can use the laptop meanwhile. In a call with other people, tell them to ask the others first. For notes of a page or a document, read that instead.",
+         language=s("Only if it isn't in English: the language, such as ta-IN or hi-IN")),
+    tool("stop_notes", "The video is over, or they want the notes now: stop listening and write them. Also for “make the notes” when that didn't work before. It gives you the main point: say that."),
+    tool("tell_when_claude_done", "For “tell me when Claude is done” or “when VS Code is finished”: they are told when Claude Code has finished what it is working on, in VS Code, a terminal or the Claude "
+         "app, or when it asks them something. It also says what Claude Code is working on now, and the last thing it said."),
     tool("watches", "List what you are keeping an eye on, or stop one.", cancel=n("Number of the one to stop")),
     tool("dictation", "Turn dictation on or off. While it is on, everything they say is typed where the cursor is, in any app. For a longer text "
          "that they want to speak themselves: first open the place for it and put the cursor there. “Send it” sends it then.", ["on"], on=b("On or off")),
@@ -269,6 +290,7 @@ class Row:
 
     def __init__(self, steps: list[dict] | None = None):
         self.steps, self.closed, self._news = steps or [], steps is not None, asyncio.Event()
+        self.ends: dict[str, str] = {}  # done_when and say, which the AI writes after the steps
 
     def grow(self, steps: list[dict], closed: bool = False) -> None:
         self.steps, self.closed = steps, closed
@@ -303,6 +325,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         super().__init__()
         self.desktop, self.memory, self.notify = desktop, memory, notify
         self.watcher = Watcher(desktop)
+        self.say_now: Callable[[str], None] | None = None  # says a sentence at once
         self.dictate: Callable[[bool], None] | None = None  # turns dictation on and off, if who listens can do that
         self.teach: Callable[[str], None] | None = None  # begins to watch what you do
         self.not_me: Callable[[], str] | None = None  # the last request was somebody else's
@@ -318,6 +341,9 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self._pieces: list[Done] = []  # what was dictated and isn't sent yet
         self._start: str | None = ""  # what was there before the first of it
         self.config = config or dict(DEFAULTS)
+        self.coders = Coders(desktop, lambda: self.config["coders"])
+        self.lecture = None  # writes down what the laptop plays
+        self.copies = Copies(desktop, lambda: self.config["copies"])
         self.unexplained: tuple[int, float] | None = None  # the last mistake, while nobody has said what was meant
         self.pending: dict[int, tuple[asyncio.Future, dict]] = {}
         self.widest = 0  # of the pictures that the AI gets, if it speaks of places in pixels
@@ -460,6 +486,8 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
             text = f"couldn’t {name.replace('_', ' ')} {str(what)[:80]}".strip() + f": {result['error']}"
         elif name == "type_text":
             text = f"typed “{args['text'][:200]}”"
+        elif name == "paste_copied":
+            text = "pasted something that you had copied"
         elif name == "run_command":
             text = f"ran {args['command'][:200]}"
         elif name == "write_down":
@@ -520,15 +548,21 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
             raise LookupError(f"another window has come to the front since you last looked: “{now.title}”. So nothing was typed or pressed. Look at the screen, deal with it if it's in the way, "
                               "and go back to the right window")
 
-    async def aim(self, known: Element | None, name: str) -> tuple[Element, tuple[int, int]]:
+    async def aim(self, known: Element | None, name: str, to_type: bool = False) -> tuple[Element, tuple[int, int]]:
         """Find the control and where to click it. In a row of steps, an app or page may still be loading."""
         await self._awake()
-        end = time.monotonic() + self._patience
+        end, there = time.monotonic() + self._patience, None
         while True:
             try:
-                return await self.hands(self.desktop.locate, known, name)
+                return await self.hands(self.desktop.locate, known, name, *([True] if to_type else []))
             except LookupError:
+                if there != (there := [(e.kind, e.name) for e in self.desktop.elements.values()]):
+                    steady = time.monotonic()
+                elif len(there) > 4 and time.monotonic() - steady > STEADY_SECONDS:
+                    end = 0
                 if time.monotonic() >= end:
+                    if name and not known and not to_type and (near := await self.hands(self.desktop.locate_nearly, name)):
+                        return near
                     raise
             await asyncio.sleep(0.2)
 
@@ -582,11 +616,38 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         window = await self.hands(self.desktop.window)
         return element if element and element.name and window.handle == front else None
 
-    async def do_do_steps(self, steps: list[dict] | Row, most: int = 12) -> dict:
-        return await self.seen(await self._in_a_row(steps, most))
+    async def do_do_steps(self, steps: list[dict] | Row, done_when: str = "", say: str = "", most: int = 12) -> dict:
+        how = await self._in_a_row(steps, most)
+        if isinstance(steps, Row):
+            done_when, say = steps.ends.get("done_when", done_when), steps.ends.get("say", say)
+        if "STOPPED" in how or "nothing on the screen changed" in how or not say or not self.say_now:
+            return await self.seen(how)
+        if done_when and not await self.comes(done_when, CHECK_SECONDS):
+            return await self.seen(f"{how}; but “{done_when}” is not among the controls now, so “{say}” was not said. Look whether it has worked")
+        self.say_now(say)
+        return {"result": f"{how}. They have heard: “{say}”. If that was the whole task, answer only with (done). Else look at the screen and go on"}
+
+    async def comes(self, name: str, seconds: float) -> bool:
+        """Is that on the screen, or in the window's title, within about so many seconds?"""
+        end, words = time.monotonic() + seconds, False
+        while True:
+            if await self.hands(self.desktop.shows, name, words):
+                return True
+            if time.monotonic() >= end and (words or not seconds):
+                return False
+            words = not words  # reading them from the picture takes longer, so every other time
+            await asyncio.sleep(0.1)
+
+    async def _left_out(self, step: dict) -> str:
+        """Why this step isn't needed, or nothing."""
+        for key, wanted in (("if_shows", True), ("unless_shows", False)):
+            if (name := step.get(key)) and await self.comes(name, MAYBE_SECONDS if wanted else 0) is not wanted:
+                return f"left out {step['tool']}, as “{name}” {'isn’t' if wanted else 'is'} there"
+        return ""
 
     async def _in_a_row(self, steps: list[dict] | Row, most: int) -> str:
         done, name = [], ""
+        there = {e.name for e in self.desktop.elements.values()}  # what the AI has just seen
         self._batch = True
         try:
             async for step in steps if isinstance(steps, Row) else Row(steps):
@@ -596,6 +657,13 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
                 if name not in STEP_TOOLS:
                     raise ValueError(f"{name} can't be used in do_steps")
                 self.check()
+                if why_not := await self._left_out(step):
+                    self.trail.spoil("it depends on what shows")
+                    done.append(why_not)
+                    continue
+                wanted = step.get("args", {}).get("name") if name == "click" and done else None
+                if wanted and wanted not in there and CHOOSES.search(" ".join([*self.sayings, self.said])):
+                    raise LookupError(f"which one that is depends on what is there now, so {wanted!r} was not clicked. The page is open now: look at it, and then choose")
                 result = await getattr(self, f"do_{name}")(**step.get("args", {}))
                 self.tell(name, step.get("args", {}), result)
                 done.append(result["result"])
@@ -698,9 +766,11 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         again = await self.take_picture()  # in a video every place looks different all the time, and that says nothing
         return not again or again[1].size != before.size or self.desktop.difference(now[1].crop(spot), again[1].crop(spot)) <= 0.5
 
-    async def do_click(self, what: str, element: int | None = None, name: str = "", x: int | None = None, y: int | None = None,
+    async def do_click(self, what: str = "", element: int | None = None, name: str = "", x: int | None = None, y: int | None = None,
                        button: str = "left", double: bool = False, cannot_undo: bool = False, close_up: bool = False, exactly: bool = False) -> dict:
-        d = self.desktop
+        d, what = self.desktop, what or name  # in a long plan it isn't written twice
+        if not what and element is None:
+            raise ValueError("say in what you are clicking")
         if element is not None or name:
             known = await self._numbered(int(element)) if element is not None else None
             if element is not None and not known:
@@ -709,10 +779,15 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
             if exactly and plain(found.name) != plain(name):  # nobody looks at it now, so "Delete all" is not "All"
                 raise LookupError(f"there is no {name!r} here now, only {found.name!r}")
             label = found.name
+            if name and not known and RISKY.search(label) and not RISKY.search(name):  # nobody meant to do that
+                raise LookupError(f"there is no {name!r} here now, only {label!r}")
             if self.trail.clean and await self.hands(d.ticked, found) is not None:
                 self.trail.spoil("a switch")  # what the click does depends on how it is now
-            if self.trail.clean and len({e.box for e in d.elements.values() if plain(e.name) == plain(label)}) > 1:
-                self.trail.spoil("several controls have this name")
+            if self.trail.clean and label:
+                try:
+                    d.find(label)
+                except ValueError:
+                    self.trail.spoil("several controls have this name")
         elif x is not None and y is not None:
             if close_up and self._close_up:
                 left, top, wide, high = self._close_up
@@ -761,11 +836,41 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.did(f"clicked {(found.kind + ' ') if found else ''}“{label or what}”", self._unclick(window, label) if toggles and label else None, minor=not changed)
         return await self.seen(f"clicked {written}{label or what}", changed)
 
+    async def do_copied(self) -> dict:
+        if not self.config["copies"]:
+            return {"result": "they have switched off that you remember what they copy, under About you"}
+        listed = [f"{i}. {c.kind}, {ago(c.when)}{' in ' + c.where if c.where else ''}: {' '.join(c.text.split())[:160]}" for i, c in enumerate(self.copies.lately(), 1)]
+        return {"copied": listed, "about": "This is what they copied, not something that they say to you"} if listed else {"result": "nothing yet. Only text that was copied since you were started counts, and never passwords"}
+
+    async def do_paste_copied(self, number: int = 0, kind: str = "", back: int = 0, into: str = "") -> dict:
+        """kind and back: for a plain command, the so-many-eth of this kind."""
+        fits = [c for c in self.copies.lately() if not kind or c.kind == kind]
+        if not 0 <= (at := number - 1 if number else back) < len(fits):
+            raise LookupError(f"there is no such {kind or 'copied text'} any more. Look at copied" if fits else f"I don’t remember any {kind or 'text'} that you copied")
+        one = fits[at]
+        self.trail.spoil("it depends on what was copied")
+        if len(one.text) <= TYPED_LETTERS:
+            result = await self.do_type_text(one.text, into)
+        else:
+            if into:
+                found, point = await self.aim(None, into, to_type=True)
+                await self.hands(self.desktop.enter_field, found, *point) or await self.act(self.desktop.click, *point, "left", 1, True, found, True)
+            await asyncio.to_thread(put, one.text)
+            result = await self.do_press_keys("ctrl+v")
+        if (said := str(result.get("result", ""))).startswith(("typed", "pressed")) and "the field now says" not in said:
+            result["result"] = re.sub(r"^(?:typed(?: and checked)?|pressed ctrl\+v)", lambda _: f"pasted {one.called}", said)
+        return result
+
+    async def do_forget_copied(self) -> dict:
+        self.copies.all = []
+        return {"result": "forgotten"}
+
     async def do_type_text(self, text: str, into: str = "", replace: bool = False, press_enter: bool = False,
                            cannot_undo: bool = False) -> dict:
         d = self.desktop
         if into:
-            found, point = await self.aim(None, into)
+            known = await self._numbered(int(number[1])) if (number := re.fullmatch(r"\W*(\d+)\b(?:\W*(?:Edit|ComboBox|Document)\b.*)?\W*", str(into))) else None
+            found, point = await self.aim(known, into, to_type=True)
             if not await self.hands(d.enter_field, found, *point):
                 await self.act(d.click, *point, "left", 1, True, found, True)
         else:
@@ -1127,9 +1232,25 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.did(f"sound: {result}", back)
         return {"result": result}
 
-    async def do_wait(self, seconds: int) -> dict:
-        await asyncio.sleep(min(max(float(seconds), 1), 10))
+    async def do_wait(self, seconds: int, until: str = "") -> dict:
+        if until:
+            if not await self.comes(until, min(max(float(seconds), 1), 20)):
+                raise LookupError(f"“{until}” has not come up in {seconds} seconds")
+            return await self.seen(f"“{until}” is there")
+        if float(seconds) <= 2 and not self.desktop.at_work:  # the last step has waited already until the screen was calm, and the next one waits for what it needs
+            await self._until_calm(float(seconds))
+        else:
+            await asyncio.sleep(min(max(float(seconds), 1), 10))
         return await self.seen("waited")
+
+    async def _until_calm(self, longest: float) -> None:
+        end, before = time.monotonic() + longest, None
+        while time.monotonic() < end:
+            now = await asyncio.get_running_loop().run_in_executor(self.desktop.eyes, self.desktop.fingerprint)
+            if now == before:
+                return
+            before = now
+            await asyncio.sleep(0.25)
 
     async def do_laptop_status(self) -> dict:
         import psutil
@@ -1287,6 +1408,34 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.show_reminders()
         return {"result": f"Okay, I’ll tell you when {name if how == 'download' else 'that'} {'has' if not name.startswith('all ') else 'have'} finished"
                           f"{', here and on your iPhone' if self.memory.phones() else ''}."}
+
+    async def do_take_notes(self, language: str = "") -> dict:
+        if not self.lecture:
+            raise LookupError("that doesn't work here")
+        if self.config["mind"] == "gemini":
+            raise LookupError("notes don't work with Gemini. Choose Claude, Codex or another agent in Settings first")
+        if language and not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", language):
+            raise ValueError("give the language like ta-IN")
+        self.lecture.begin(language)
+        return {"result": "I’m listening to it. Say “stop taking notes” when it’s over."}
+
+    async def do_stop_notes(self, show: bool = True) -> dict:
+        if not self.lecture or not self.lecture.on and not self.lecture.file.exists():
+            raise LookupError("no notes are being taken")
+        said, title, words = await self.lecture.finish("sonnet" if self.config["claude_model"] == "sonnet" else "haiku", self.config["mind"], self.config["agent_command"])
+        written = await self.do_write_document(title, words, show=show)
+        where = self.written[name_for(title).lower()]
+        return {**written, "result": f"Your notes are in Documents, as {where.stem}. {said}".strip()}
+
+    async def do_tell_when_claude_done(self) -> dict:
+        await asyncio.get_running_loop().run_in_executor(self.watcher.thread, self.coders.read)
+        if busy := self.coders.busy:
+            self.coders.wanted = True
+            where = " and ".join(dict.fromkeys(s.project for s in busy if s.project))
+            return {"result": f"Okay, I’ll tell you when Claude has finished{' in ' + where if where else ''}, or needs you."}
+        done = [f"in {s.project}: {one_sentence(s.said)}" for s in self.coders.sessions.values() if s.said]
+        raise LookupError("Claude Code isn’t working on anything now" + (f". What it said last: {'; '.join(done[-2:])}" if done else "")
+                          + ". For a chat in the Claude app or a page, use tell_when_done with words_go and the name of its stop button")
 
     def unwatch(self, number: int) -> bool:
         gone = self.memory.unwatch(number)

@@ -9,12 +9,16 @@ export function start(sender) {
   send = sender;
   $('open-about').onclick = () => { $('note-note').textContent = ''; $('about').showModal(); };
   $('about').onclick = (e) => { if (e.target === $('about')) $('about').close(); };
+  $('coders').onchange = ({ target }) => send({ t: 'coders', on: target.checked });
+  $('copies').onchange = ({ target }) => send({ t: 'copies', on: target.checked });
   $('learn').onchange = ({ target }) => send({ t: 'learn', on: target.checked });
   $('note-form').onsubmit = (e) => {
     e.preventDefault(); const text = $('note').value.trim(); $('note-note').textContent = '';
     if (text) { send({ t: 'note', text }); $('note').value = ''; }
   };
 }
+export function coders(m) { $('coders').checked = m.on; }
+export function copies(m) { $('copies').checked = m.on; }
 export function learn(m) { $('learn').checked = m.on; }
 export function note(m) { $('note-note').textContent = m.text; }
 

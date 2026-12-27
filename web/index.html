@@ -187,6 +187,8 @@
   <section>
     <p>What I know about you and how you work, so that I follow you better each time. It is kept on your laptop, and goes to the agent you have chosen, together with what you ask. I never save passwords or bank details.</p>
     <label class="switch"><span>Learn by myself, from what you ask and how you correct me</span><input type="checkbox" id="learn" role="switch"></label>
+    <label class="switch"><span>Tell me when Claude Code has finished or needs me, while I use another app</span><input type="checkbox" id="coders" role="switch"></label>
+    <label class="switch"><span>Remember what I copy, so that I can say “paste the link I copied earlier”. It never leaves the laptop unless I ask about it, passwords are left out where they can be recognised, and it is all gone when Nova is turned off</span><input type="checkbox" id="copies" role="switch"></label>
   </section>
   <div id="known"></div>
   <section>
@@ -230,6 +232,6 @@
     <button class="wipe" data-wipe="forget_wrong">Delete the whole list</button>
   </section>
 </dialog>
-<script type="module" src="app.js?18"></script>
+<script type="module" src="app.js?22"></script>
 </body>
 </html>

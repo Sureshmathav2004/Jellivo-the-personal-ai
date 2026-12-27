@@ -263,3 +263,11 @@ class Other(Agent):
     async def interrupt(self) -> None:
         if self.open_now:
             await self._send({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self._session}})
+
+
+def conversation(mind: str, command: str, *how) -> Conversation:
+    """With the agent that was chosen. It isn't open yet."""
+    made = {"codex": Codex, "other": Other}.get(mind, Conversation)(*how)
+    if mind == "other":
+        made.command = split(command)
+    return made

@@ -39,6 +39,9 @@ DEFAULTS = {
     "silence_minutes": 10,  # the mic switches off after this long without speech
     "town": "",  # for the weather in the morning brief
     "learn": True,  # it saves what it learns about you by itself
+    "coders": True,  # it tells you when Claude Code has finished or asks something, while you are elsewhere
+    "copies": True,  # it remembers what you copied lately, only until it ends
+    "live_eye": False,  # it reads the window in front before you speak. Measured on 27 December 2026: requests were no faster with it
     "only_me": False,  # it listens to nobody else, once it knows your voice
     "hey": True,  # it hears its name on the laptop while nobody talks to it, and begins to listen
     "read_reminders": True,  # the laptop reads them out
@@ -52,6 +55,7 @@ class Config:
         self.path = data / "settings.json"
         saved = json.loads(self.path.read_text("utf-8-sig")) if self.path.exists() else {}
         self.values = {**DEFAULTS, **saved}
+        self.values.pop("push_key", None)  # the first one, which was replaced
         for who in ("laptop_token", "phone_token"):
             self.values.setdefault(who, secrets.token_urlsafe(32))
         self.save()
@@ -81,12 +85,12 @@ class Config:
 
     def push_key(self) -> str:
         """What proves to Apple that a reminder comes from this laptop."""
-        if not self.values.get("push_key"):
+        if not self.values.get("notice_key"):
             from .push import new_key
 
-            self.values["push_key"] = new_key()
+            self.values["notice_key"] = new_key()
             self.save()
-        return self.values["push_key"]
+        return self.values["notice_key"]
 
     def unpair_phone(self) -> None:
         self.values["phone_token"] = secrets.token_urlsafe(32)

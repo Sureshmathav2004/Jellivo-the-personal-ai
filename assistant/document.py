@@ -140,7 +140,7 @@ def free(where: Path) -> Path:
 class Writing:
     """The part of the tools that writes documents."""
 
-    async def do_write_document(self, name: str, text: str, folder: str = "", instead: bool = False) -> dict:
+    async def do_write_document(self, name: str, text: str, folder: str = "", instead: bool = False, show: bool = True) -> dict:
         clean = name_for(re.sub(r"\.(?:docx?|odt|rtf|pdf|txt|md)$", "", name.strip(), flags=re.I))
         if len(text.split()) < 3:
             raise ValueError("there is no text in it. Give the whole text of the document")
@@ -159,7 +159,7 @@ class Writing:
         self.did(f"wrote {where.name}", self._simply(f"{where.name} is in the Recycle Bin", to_bin, [where]))
         if not opens(where.suffix):
             return {"result": f"{words}. No app on this laptop opens Word files, so it isn't on the screen. Tell them where it is, and that Word on the web (office.com) and Google Docs open it for free"}
-        if self._out_of_the_way():
+        if not show or self._out_of_the_way():
             return {"result": f"{words}. It isn't open, because they are working in another window now, and it would come up in front of that. Tell them where it is, and that you open it when they want"}
         try:
             seen = await self.do_open_file(str(where))

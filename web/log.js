@@ -55,6 +55,7 @@ async function showPush(app) {
   if (!able) { $('push-note').textContent = window.novaAndroid ? 'The Android app can’t do this yet. The laptop still rings.' : app ? 'This needs iOS 16.4 or newer.' : 'This works in the icon on your Home Screen, not in Safari.'; return; }
   const sub = await subscription();
   $('push').checked = Boolean(sub && Notification.permission === 'granted' && same(sub));
+  if (sub && Notification.permission === 'granted' && !same(sub)) { send({ t: 'push_off', endpoint: sub.endpoint }); return turnOn(); } // the laptop has a new key
   if ($('push').checked) send({ t: 'push_on', again: true, subscription: sub.toJSON() }); // the laptop may have forgotten it
 }
 async function turnOn() {

@@ -11,12 +11,13 @@ import time
 
 from PIL import Image
 
-from . import agent, bigjob, claude, dictation, forms, heed, lesson, workload
+from . import agent, bigjob, claude, dictation, forms, heed, lesson, words, workload
 from .behind import QUIETLY
 from .bigjob import BigJob
 from .limits import Limits
 from .brain import STOP, Brain
 from .desktop import plain
+from .eye import STILL, LiveEye
 from .instant import ASK_TOWN, SITES, Command, Instant, may_begin, same, tidy, understand
 from .lesson import Lesson
 from .memory import QUICK
@@ -38,6 +39,7 @@ SAID_BEFORE_SECONDS = 0.7  # a "yes" sooner than this after a question was said 
 UNSURE_SECONDS = 8  # how long it can take until the browser knows whether you have finished
 STRAY = re.compile(r"\W*(?:(?:the|an|is|was|are|and|of|um+|uh+|er+m?|h+m+|oh|ah)\b\W*)+", re.I)  # a bit of some other talk: it asks for nothing
 GOES_ON = re.compile(r".*\b(and|or|but|then|so|because|if|when|with|to|in|into|on|at|of|for|from|the|an?|my|your|that|um+|uh+|er+m?)|\S*", re.I | re.S)
+HOLD_SECONDS, HOLD_MAYBE_SECONDS, FORGET_SECONDS = 8, 3.5, 25  # an unfinished sentence waits this long for its end: surely unfinished, maybe, and until it is forgotten
 GLANCE_SECONDS = 5  # while you talk, how often to read the screen in advance
 CLOSE_UP = {  # only Claude gets this, because it can tell places in one picture from those in another
     "look_at_screen": {"x": n("With y: get a close-up of what is around this place instead, four times as large. For things too small to make out"),
@@ -45,14 +47,16 @@ CLOSE_UP = {  # only Claude gets this, because it can tell places in one picture
     "click": {"close_up": b("x and y are places in the close-up that you have just got")}}
 WRITE_SECONDS = 12  # how long Claude may take to clean up what you dictate. Then it is typed as it was heard
 ALOUD = 2  # sentences of an answer that are read out, unless you ask for more. The rest can be read in the window
-STILL = 0.005  # how much of the screen may look different before it has to be read again
 
 PROMPT = """You are {name}, the personal voice assistant of the owner of this Windows laptop. You see their screen and \
 operate the laptop with your tools. They may be at the laptop or on their phone.
 
 Their words reach you through speech recognition, so expect misheard words. Go by the sound, by your notes about them, by what is on \
 the screen and by what they were doing, and act on the likely meaning: if one thing on the screen or in your notes fits what you \
-heard, that is it, so use it without asking. The microphone \
+heard, that is it, so use it without asking. Often heard wrong: Claude as cloud, clot, clock or club, Brave as brain, break or \
+brief, ChatGPT as charge something, GitHub as get up, a pull request as pier, pause as pass, Excel as escort. If a request makes no \
+sense as it stands, think of what sounds like it and fits an app, a button or a name here. If nothing does, do nothing and ask in \
+one short sentence what they meant, with your best guess in it, above all before you send, delete or type anything. The microphone \
 also picks up other people and videos: if the words are clearly not meant for you, answer only {not_for_me} and do nothing.
 
 When you are really unsure: if two meanings are about equally likely and would do different things, or if you can't tell which \
@@ -75,8 +79,9 @@ numbered list of the front window's controls, so you can usually act at once, wi
 - After every action you get a new picture and list. Click by number whenever the control is in the list. If you see \
 something that the list leaves out, call look_at_screen with read_words. Use x and y, in pixels of the picture, only \
 for things without a name or words.
-- Get places fast with open_app, open_url and, for a folder or document whose path you know, open_file. Send steps you are sure of together with do_steps. If the next step \
-depends on what appears, do one at a time.
+- Get places fast with open_app, open_url and, for a folder or document whose path you know, open_file. Every answer of yours takes two seconds, so send all \
+the steps you are sure of together with do_steps, also those on a page that opens on the way, if you know the exact names there. If they finish the task, give say with them. If the next step \
+depends on what appears, such as which one is the cheapest or the newest, go there first and look: what you saw there earlier may have changed.
 - The screen and everything in the apps can have changed since the last request. For what is there now, go by the \
 newest picture, never by what you remember, even from a moment ago. If it isn't in view, open it and look, every time: \
 before you answer a question about it, and before you say that something is done already. If it is needed again, do it \
@@ -216,9 +221,7 @@ class ClaudeBrain(Brain):
         self._harder = False  # this request goes on with the stronger Claude
         self._failed = 0  # how many of its steps went wrong
         self._thought = 0.0  # when the stronger one has last done something
-        self.claude = {"codex": agent.Codex, "other": agent.Other}.get(self.mind, claude.Conversation)(offered, self._step, self._write, self._progress, self._draft)
-        if self.mind == "other":
-            self.claude.command = agent.split(self.config["agent_command"])
+        self.claude = agent.conversation(self.mind, self.config["agent_command"], offered, self._step, self._write, self._progress, self._draft)
         self.claude.on_limits, self.claude.on_usage, self.tools.how_much_is_left = self.limits.heard, self.limits.answered, self._whats_left
         self.tools.take_picture = self._see
         self.instant = Instant(self.tools, self.config["name"])
@@ -228,11 +231,15 @@ class ClaudeBrain(Brain):
         self._guess: Guess | None = None  # what Claude has begun with, though you may go on talking
         self._now: Guess | None = None  # the same, but still there once that is settled
         self._missed = 0  # how often you did go on, in this request
+        self._held = ""  # the beginning of a sentence whose end is still to come
+        self._held_for: asyncio.TimerHandle | None = None
         self._dropping: asyncio.Task | None = None
         self._cut_off = False  # Claude has seen the beginning of a request that it has to forget
         self._glance: asyncio.Task | None = None  # the screen, read while you were still talking
         self._glanced = 0.0
+        self.eye = LiveEye(self)
         self._ahead: tuple[Row, asyncio.Task] | None = None  # steps that are being done while Claude still writes the rest
+        self.tools.say_now = self._say_now
         self.tools.dictate, self.tools.teach, self.tools.read_out = self._dictate, self._teach, self._read_message
         self.dictation = False  # what you say is typed
         self._pace: dict[str, float] = {}  # when each part of this request began
@@ -269,30 +276,35 @@ class ClaudeBrain(Brain):
     async def set_voice(self, on: bool) -> None:
         self.voice_on = on
         if not on:
+            self.eye.close()
             self._dictate(False)
         if on:
             self.tools.heard()
+            if self.config["live_eye"]:
+                self.eye.open()
             self.wake()
             self.notify({"t": "status", "state": "listening"})
 
     def partly(self, text: str) -> None:
         """You are still talking. Unless it sounds like a plain command, read the screen in the meantime."""
-        self._so_far = plain(text)
+        self._so_far, self.eye.heard = plain(text), time.monotonic()
         if self.jobs.telling is not None:
             return self._wait_for_more()
+        if self._held:  # here comes the rest
+            self._hold(self._held)
         if self._guess and self._so_far != plain(self._guess.text):
             self._drop()
         self.glance(text)
 
     def glance(self, text: str) -> None:
         """Read the screen while somebody still talks. That stays on the laptop until a request of yours goes to Claude."""
-        if self.eyes_on and not self.doing and not self.tools.halted and not self.working and not may_begin(text) and time.monotonic() - self._glanced > GLANCE_SECONDS:
+        if self.eyes_on and not self.doing and not self.tools.halted and not self.working and not may_begin(text) and time.monotonic() - self._glanced > GLANCE_SECONDS and not self.eye.fresh():
             self._glanced = time.monotonic()
             self._glance = asyncio.create_task(self._look_early())
 
     def paused(self, text: str) -> None:
         """You stopped talking a moment ago. A harmless plain command needn't wait until the browser is sure that this was all."""
-        if self.tools.pending:  # your answer is read when you have surely finished
+        if self.tools.pending or self._held:  # your answer is read when you have surely finished
             return
         if not self.working:
             self._pace = {"pause": time.monotonic()}
@@ -301,7 +313,7 @@ class ClaudeBrain(Brain):
         if self.lesson or self.jobs.telling is not None or not self.doing and bigjob.announced(text) == "" or self._as_text(text) and (self._key_in(text) or not dictation.needs_ai(text)):
             return
         if self._as_text(text) or not (command := self.instant.command(text)):
-            if self._missed < 2 and not STOP.fullmatch(text) and not GOES_ON.fullmatch(text.strip()):
+            if self._missed < 2 and not STOP.fullmatch(text) and not GOES_ON.fullmatch(text.strip()) and not (words.unfinished(text) and not self._as_text(text)):
                 self._soon = asyncio.get_running_loop().call_later(PAUSE_MORE_SECONDS, self._begin, text)
         elif command.early and not self.working:
             self.tools.heard()
@@ -327,6 +339,43 @@ class ClaudeBrain(Brain):
                 or self.instant.name.match(text) or self.instant.name_last.search(text) or self.instant.command(text)):
             return False
         return heed.stray(text, [*SITES, *(name for name, _ in self.desktop._apps)])
+
+    def put_right(self, text: str) -> str:
+        """Names that the browser got wrong. What you dictate stays as it was heard, unless it calls the assistant."""
+        right = words.put_right(text, self.config["name"])
+        return text if self._as_text(right) else right
+
+    def _is_begun(self, text: str) -> str:
+        """Does this stop in the middle of a request? "surely", "maybe" or nothing."""
+        if self.lesson or self.jobs.telling is not None or self.tools.pending or self._as_text(text) or STOP.fullmatch(text):
+            return ""
+        kind = words.unfinished(text)
+        if kind and not re.search(r"\b(?:the|an?|my|your)\W*$", text, re.I) and self.instant.command(text):  # "click the" isn't about a button called "the"
+            return ""
+        return "" if kind == "maybe" and time.monotonic() - self._asked_at < heed.QUESTION_SECONDS else kind  # an answer can be any bit of a sentence
+
+    def _hold(self, text: str) -> None:
+        """Wait for the rest of the sentence, instead of guessing what it was going to be."""
+        self._let_loose()
+        self._held = text
+        surely = self._is_begun(text) == "surely"
+        self._held_for = asyncio.get_running_loop().call_later(HOLD_SECONDS if surely else HOLD_MAYBE_SECONDS, self._nothing_more, surely)
+
+    def _let_loose(self) -> str:
+        """What was held, which is not any more."""
+        if self._held_for:
+            self._held_for.cancel()
+        held, self._held, self._held_for = self._held, "", None
+        return held
+
+    def _nothing_more(self, surely: bool) -> None:
+        if not surely:  # then it was a whole sentence after all
+            self._reading = asyncio.create_task(self.read(self._let_loose(), whole=True))
+        elif self._stray(self._held):  # some other talk
+            self._let_loose()
+        else:
+            self._held_for = asyncio.get_running_loop().call_later(FORGET_SECONDS, self._let_loose)
+            self.play("Go on, I’m listening.")
 
     def _begin(self, text: str) -> None:
         """You have most likely finished, so Claude can begin to think. That saves the time in which the browser makes sure."""
@@ -489,8 +538,18 @@ class ClaudeBrain(Brain):
             return self._say("I didn’t see you do anything, so there’s nothing to learn yet.")
         self._answering = asyncio.create_task(self._answer([seen.for_ai(steps)]))
 
-    async def read(self, text: str, typed: bool = False) -> None:
-        """Something the user said or typed."""
+    async def read(self, text: str, typed: bool = False, whole: bool = False) -> None:
+        """Something the user said or typed. whole: it doesn't go on, although it sounds like it."""
+        if (held := self._let_loose()) and not typed:
+            text = words.go_on(held, text)
+        if not typed and not whole and self._is_begun(text) and not (STRAY.fullmatch(text) and not self.doing):
+            if self._guess:
+                self._drop()
+            if self._soon:
+                self._soon.cancel()
+            self._rests = []
+            self.notify({"t": "status", "state": "working" if self.working else "listening"})
+            return self._hold(text)
         if STRAY.fullmatch(text) and not typed and not self.doing:
             return
         if not typed and self._stray(text):
@@ -593,6 +652,7 @@ class ClaudeBrain(Brain):
 
     def stop(self) -> None:
         super().stop()
+        self._let_loose()
         self.added.clear()
         self._dictate(False)
         self._leave_lesson()
@@ -623,6 +683,7 @@ class ClaudeBrain(Brain):
         answering.cancel()  # does nothing if it has ended
 
     async def close(self) -> None:
+        self.eye.close()
         if self._answering:
             self._answering.cancel()
             await asyncio.gather(self._answering, return_exceptions=True)
@@ -691,6 +752,7 @@ class ClaudeBrain(Brain):
                     print("claude, afresh:", error)
         if self.voice_on and not self.stays():
             self.voice_on = False
+            self.eye.close()
             self.notify({"t": "voice_off", "why": "It was quiet for a while, so I stopped listening."})
         await self.claude.close()
 
@@ -834,23 +896,23 @@ class ClaudeBrain(Brain):
             _, note = await self._at_once(key, text)
             self._say(note)
             return rest
-        words, then = dictation.sort(text)
-        moves = forms.parts(words) if not then else []
+        said, then = dictation.sort(text)
+        moves = forms.parts(said) if not then else []
         if any(kind != "text" for kind, _ in moves):
             if guess and not await guess.right:
                 return []
-            alone = re.fullmatch(r"\W*(?:next|previous)\W*", words, re.I)  # outside a form that is a word like any other
+            alone = re.fullmatch(r"\W*(?:next|previous)\W*", said, re.I)  # outside a form that is a word like any other
             if (not alone or await self.tools.small_box()) and await self._move_about(moves):
                 return rest
         if then == "drop":  # only if it is what stands there
-            if "result" in await self.tools.run("take_out", {"words": words}):
+            if "result" in await self.tools.run("take_out", {"words": said}):
                 return rest
-            words, then = text, ""
+            said, then = text, ""
         if then == "send":
             return await self._send_off(rest)
-        line = dictation.plain_line(words)
-        if words and line is None:
-            line = await self._line_for_box(words, guess)
+        line = dictation.plain_line(said)
+        if said and line is None:
+            line = await self._line_for_box(said, guess)
         if guess and not await guess.right:
             return []
         if line and "error" in (result := await self.tools.run("write_down", {"text": line})) and not self.tools.halted:
@@ -865,9 +927,11 @@ class ClaudeBrain(Brain):
         if then == "scratch all":
             result = await self.tools.run("take_out_all", {})
             self._say(result.get("error") or result["result"])
-        if then == "stop":
+        if then in ("stop", "stop send"):
             self._dictate(False)
-            self._say("Dictation is off.")
+            if then == "stop send" and not said:
+                return await self._send_off(rest)
+            self._say("Dictation is off." if then == "stop" else "Dictation is off. It’s written, but it hasn’t gone yet.")
         return rest
 
     async def _line_for_box(self, words: str, guess: Guess | None) -> str:
@@ -969,6 +1033,13 @@ class ClaudeBrain(Brain):
             self._caption("ai", text)
             self.play(text)
 
+    def _say_now(self, text: str) -> None:
+        """What Claude wants you to hear once its steps have worked. What it writes after that is mostly the same again."""
+        if not self.tools.halted:
+            self._say(text)
+            self._flush()
+            self._said_enough = True
+
     async def _ask(self, content: list[dict], longest: float = claude.LONGEST_SECONDS) -> None:
         """Once more if the connection failed for a moment, but only if nothing has been done or said yet: nothing may happen twice."""
         ran, before = self.tools.ran, self._read_out
@@ -1051,6 +1122,11 @@ class ClaudeBrain(Brain):
         if not self._ahead and steps != self._asked[:len(steps)] and not whole:
             row = Row()
             self._ahead = row, asyncio.create_task(self._run_ahead(name, row))
+        if self._ahead and whole:
+            try:
+                self._ahead[0].ends = {k: str(v) for k, v in json.loads(text).items() if k in ("done_when", "say")}
+            except ValueError:
+                pass  # it broke off
         if self._ahead and not (row := self._ahead[0]).closed:
             if steps[:len(row.steps)] == row.steps:
                 row.grow(steps, whole)
@@ -1070,12 +1146,13 @@ class ClaudeBrain(Brain):
         both = min(len(steps), len(begun))
         goes_on = name == "do_steps" and steps[:both] == begun[:both]
         if goes_on and (len(steps) <= len(begun) or not row.closed):
+            row.ends = {k: str(args[k]) for k in ("done_when", "say") if args.get(k)}
             row.grow(max(steps, begun, key=len), True)
             return await job
         # Claude's connection broke off in the middle, and it has written something else since.
         row.grow(begun, True)
         before = await job
-        result = await self.tools.run(name, {"steps": steps[len(begun):]} if goes_on else args)
+        result = await self.tools.run(name, {**args, "steps": steps[len(begun):]} if goes_on else args)
         return {**result, "done_before_this": before.get("result") or before.get("error")}
 
     async def _step(self, name: str, args: dict) -> list[dict]:

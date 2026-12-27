@@ -67,8 +67,11 @@ def test_what_it_may_do(world):
         tools.do_undo, tools.do_laptop_status = approved, looked
         tools.said, tools.sayings = "send it", ["send it"]
         assert await use("laptop_status") == {"result": "done"} and ran == [("", [])]  # what you said to Nova is no yes to it
-        for name in ("recall", "run_command", "write_message", "claude_limit", "halt"):
+        for name in ("recall", "run_command", "write_message", "claude_limit", "halt", "copied", "paste_copied"):
             assert "no tool called" in (await use(name))["error"]
+
+        for name in ("copied", "paste_copied"):  # nor in a row of steps
+            assert "can't be used" in str(await use("do_steps", steps=[{"tool": name, "args": {}}]))
 
         for yes in (True, False):  # it waits for your Allow
             step = asyncio.create_task(use("undo"))
