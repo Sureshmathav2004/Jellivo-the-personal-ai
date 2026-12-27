@@ -15,10 +15,12 @@ jobs:
       - run: xcodegen generate
         working-directory: ios
       # Unsigned on purpose: your own Apple ID signs it when you install it from Windows.
-      - run: >
-          xcodebuild build -project ios/PersonalAI.xcodeproj -scheme PersonalAI -configuration Release
-          -destination 'generic/platform=iOS' -derivedDataPath build
-          CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=""
+      - run: |
+          set -o pipefail
+          xcodebuild build -project ios/PersonalAI.xcodeproj -scheme PersonalAI -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build.log \
+            || { grep "error:" build.log | sort -u | sed 's/^/::error::/'; exit 1; }
       - run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/PersonalAI.app Payload/
