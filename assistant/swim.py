@@ -1,11 +1,11 @@
-"""Lets Nova's creature swim over the desktop, in a thread of its own, and lets you talk to Nova through it.
+"""Lets Jellivo's creature swim over the desktop, in a thread of its own, and lets you talk to Jellivo through it.
 
 Everything else only leaves it a message, which takes a few millionths of a second. It draws about 30 pictures a second while it
-moves and none while it is still. It isn't in the pictures that Nova takes of the screen.
+moves and none while it is still. It isn't in the pictures that Jellivo takes of the screen.
 
 While it waits in its corner, you can use it: click it to talk, click with the right button for a menu, drag it elsewhere. It takes
 a click only while your own mouse is right over its body or over a bubble with buttons. All other clicks go straight through it, and
-so do Nova's own, always.
+so do Jellivo's own, always.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ FADE = 0.2  # how much of the bubble comes with each picture
 ASIDE_SECONDS = 1.0
 MINE = ("status", "caption", "caption_end", "ask", "ask_done", "hush", "ring", "ring_done", "voice_off", "error", "not_you")
 MOVED, DOWN, UP, RIGHT_UP, ACTIVATES, CAPTURE_LOST = 0x200, 0x201, 0x202, 0x205, 0x21, 0x215  # what Windows says about the mouse
-KIND = "NovaCreature"
+KIND = "JellivoCreature"
 
 _listeners: dict[int, Callable[[int], int | None]] = {}  # what to do with what Windows tells each of the windows
 _kept: list = []  # Windows calls this one, so it has to stay
@@ -131,7 +131,7 @@ class Sheet:
 class Swimmer:
     def __init__(self, title: str, enlarged: float = 1.0, gone: Callable[[bool], None] = lambda out: None,
                  told: Callable[..., None] = lambda *what: None, spot: tuple[float, float] | None = None):
-        """title: of Nova's own window, where it lives while you can see that. gone: hears when it leaves that window and comes back.
+        """title: of Jellivo's own window, where it lives while you can see that. gone: hears when it leaves that window and comes back.
 
         told: hears what you want when you click it or a button, such as ("talk",). spot: where you have dragged it, as parts of the screen.
         """
@@ -144,7 +144,7 @@ class Swimmer:
         self._jobs: deque[Callable[[], None]] = deque()
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
-        self._orb: tuple[float, float] | None = None  # where Nova's window shows it: from its left, and up from its lower edge
+        self._orb: tuple[float, float] | None = None  # where Jellivo's window shows it: from its left, and up from its lower edge
 
     # ---- called from anywhere, and never waits -----------------------------------
     def start(self) -> None:
@@ -191,7 +191,7 @@ class Swimmer:
             self._leave(self._mind_the_mouse)
 
     def stand_aside(self) -> None:
-        """Nova is about to click by itself. When this is over, its clicks go through."""
+        """Jellivo is about to click by itself. When this is over, its clicks go through."""
         self._aside_until = time.monotonic() + ASIDE_SECONDS
         if self.on:
             self._it.let_through(True)
@@ -207,7 +207,7 @@ class Swimmer:
             self._leave(lambda: self.body.speak(aloud))
 
     def live_at(self, x: float, up: float) -> None:
-        """Nova's window says where in it the creature is."""
+        """Jellivo's window says where in it the creature is."""
         self._orb = x, up
         self._leave(self._look_around)
 
@@ -244,8 +244,8 @@ class Swimmer:
         self._nothing = (ctypes.c_ubyte * 4)()
         self._scratch = creature.Canvas(1, 1, ctypes.addressof(self._nothing))  # only to see how much room words take
         try:
-            if not all(sheet.unseen for sheet in sheets):  # an older Windows: then it would be in Nova's way
-                print("creature: this Windows can't leave it out of pictures of the screen, so it stays in Nova's window")
+            if not all(sheet.unseen for sheet in sheets):  # an older Windows: then it would be in Jellivo's way
+                print("creature: this Windows can't leave it out of pictures of the screen, so it stays in Jellivo's window")
                 return
             self._look_around()
             self.body.settle()
@@ -336,7 +336,7 @@ class Swimmer:
         self._pointed = over = self._over(x, y) if now > self._aside_until else ""
         for sheet, name in ((self._it, "body"), (self._card, "card")):
             sheet.let_through(over != name)
-            if over == name and time.monotonic() < self._aside_until:  # Nova began to click at this very moment
+            if over == name and time.monotonic() < self._aside_until:  # Jellivo began to click at this very moment
                 sheet.let_through(True)
         self._minds = bool(over) and now - self._moved < MIND_SECONDS  # a mouse that lies still on it lets it sleep
         self.body.point(at if self._minds and over == "body" else None)
@@ -466,7 +466,7 @@ class Swimmer:
             box[0] <= 0 and box[1] <= 0 and box[2] >= u.GetSystemMetrics(0) and box[3] >= u.GetSystemMetrics(1))
 
     def _look_around(self) -> None:
-        """Where is there room, is Nova's own window open, and does something fill the whole screen?"""
+        """Where is there room, is Jellivo's own window open, and does something fill the whole screen?"""
         u, work, moves = self._user32, (ctypes.c_int32 * 4)(), ctypes.c_int32(1)
         u.SystemParametersInfoW(0x30, 0, work, 0)  # the screen without the taskbar
         u.SystemParametersInfoW(0x1042, 0, ctypes.byref(moves), 0)  # "Animation effects" in Windows' settings

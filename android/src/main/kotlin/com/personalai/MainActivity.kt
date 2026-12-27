@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
-        web.addJavascriptInterface(Phone(), "novaAndroid")
+        web.addJavascriptInterface(Phone(), "jellivoAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == laptop) return false
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) view.post { pair("Can’t reach your laptop. Is it awake, is Nova running, and is Tailscale on?") }
+                if (request.isForMainFrame) view.post { pair("Can’t reach your laptop. Is it awake, is Jellivo running, and is Tailscale on?") }
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         fun button(words: String, tapped: () -> Unit) = column.addView(Button(this).apply { text = words; isAllCaps = false; setOnClickListener { tapped() } })
 
         text("Connect to your laptop", 28f)
-        text("On the laptop, open Nova’s Settings and choose “Show pairing code”. Tailscale must be on, on both devices.", 16f)
+        text("On the laptop, open Jellivo’s Settings and choose “Show pairing code”. Tailscale must be on, on both devices.", 16f)
         val note = text(why, 16f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         fun use(link: String) {
             if (!fits(Uri.parse(link))) { note.text = "That isn’t a pairing code from your laptop."; return }

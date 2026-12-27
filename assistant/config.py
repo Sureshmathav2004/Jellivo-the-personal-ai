@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("PERSONAL_AI_DATA", ROOT / "data"))
 WEB = ROOT / "web"
 KEYRING_SERVICE = "personal-ai"
-AI_KEY = "ai-key.txt"  # in data, once you let other AIs use Nova's hands, see connect_ai.py
+AI_KEY = "ai-key.txt"  # in data, once you let other AIs use Jellivo's hands, see connect_ai.py
 PHONES = {"iphone": "iPhone", "android": "Android"}
 GOOGLE = {"api_version": "v1beta"}  # live voice isn't in v1, which Google's library would choose by itself
 
 DEFAULTS = {
-    "name": "Nova",
+    "name": "Jellivo",
     "port": 8787,
     "mind": "claude",  # the one agent that does what you say: "claude", with your Claude plan, "codex", with your ChatGPT plan, "gemini", with a Google key, or "other"
     "agent_command": "",  # for "other": what starts it, such as "opencode acp". It has to speak the Agent Client Protocol
@@ -31,7 +31,7 @@ DEFAULTS = {
     "sight": "high",  # how sharply the voice model sees the screen: low, medium or high
     "sharp_aim": True,  # the screen model finds things that only a picture shows, such as a spot on a map
     "own_pointer": True,  # it presses buttons without moving your mouse, wherever the app allows that
-    "creature": "desktop",  # Nova's creature: "desktop", "window" (only in Nova's window) or "off" for a plain circle
+    "creature": "desktop",  # Jellivo's creature: "desktop", "window" (only in Jellivo's window) or "off" for a plain circle
     "creature_at": None,  # where you have dragged it, as parts of the screen. None: in the corner above the clock
     "voice": "Kore",
     "hotkey": "<ctrl>+<shift>+<space>",  # Ctrl+Alt+Space belongs to the Claude app
@@ -78,7 +78,7 @@ class Config:
         return None
 
     def renew_window_key(self) -> str:
-        """Nova's own window gets a new key at every start, so one that somebody has seen soon opens nothing any more. Your phone keeps its own."""
+        """Jellivo's own window gets a new key at every start, so one that somebody has seen soon opens nothing any more. Your phone keeps its own."""
         self.values["laptop_token"] = secrets.token_urlsafe(32)
         self.save()
         return self.values["laptop_token"]

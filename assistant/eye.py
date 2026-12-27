@@ -1,7 +1,7 @@
-"""The live eye: while Nova listens, it keeps an eye on the screen, so that it knows what can be clicked before you have said a word.
+"""The live eye: while Jellivo listens, it keeps an eye on the screen, so that it knows what can be clicked before you have said a word.
 
 It looks at a small copy of the screen about every second. When that has changed and has come to rest, the window in front is read once, on the
-laptop. Nothing goes to Claude until you ask for something. A film never comes to rest, so nothing is read there. It sleeps while Nova works,
+laptop. Nothing goes to Claude until you ask for something. A film never comes to rest, so nothing is read there. It sleeps while Jellivo works,
 while nobody listens, and when mouse and keyboard haven't been used for a while.
 """
 

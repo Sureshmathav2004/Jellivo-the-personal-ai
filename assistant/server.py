@@ -40,7 +40,7 @@ from .hey import Listener, spoke
 from .ownvoice import LEAST_SECONDS, SENTENCES, Lesson, OwnVoice
 from .watch import LOOK_SECONDS, Lost
 
-WAS_ME = re.compile(r"\W*(?:(?:nova|hey|yes|yeah|no|okay|ok|hello|but)\W+)*(?:that|it|this)(?:'s| was| is|’s) me(?: (?:talking|speaking|again|only))?(?:\W+nova)?(?:\W+(.*))?", re.I | re.S)
+WAS_ME = re.compile(r"\W*(?:(?:jellivo|nova|hey|yes|yeah|no|okay|ok|hello|but)\W+)*(?:that|it|this)(?:'s| was| is|’s) me(?: (?:talking|speaking|again|only))?(?:\W+(?:jellivo|nova))?(?:\W+(.*))?", re.I | re.S)
 MIC, SPEECH, SCREEN, LAPTOP = b"\x01", b"\x02", b"\x03", b"\x04"
 CALL_SECONDS = 25  # from the name until a page listens. Chrome may have to start first
 SOFT_SECONDS, SOFT_CALL_SECONDS, SOFT_WORK_SECONDS = 3, 12, 8  # how long a video stays softer after your last word, after the name, and at most while it works
@@ -90,12 +90,12 @@ class Server:
         self.aside = Aside(lambda *what: self.desktop.creature and self.desktop.creature.note(*what), config["name"])
         self.aside.lent = lambda page: self.ears.page is page
         self.lecture = Lecture(config.data, lambda text: self.tell_everywhere_here(text), lambda: self.later(self.lecture_over()))
-        self.open_window: Callable[[bool], None] = lambda talk=False: None  # Nova's own window, and begin to listen
+        self.open_window: Callable[[bool], None] = lambda talk=False: None  # Jellivo's own window, and begin to listen
         self._opened = -60.0
         self.own = OwnVoice(config.data / "voice.npz")
         self.learner: Client | None = None  # where you are teaching it your voice
         self.name = Listener(config["name"], lambda sound: self._loop.call_soon_threadsafe(self.later, self.called(sound)), lambda text: self._loop.call_soon_threadsafe(self.name_note, text),
-                             config.data / f"called-{re.sub(r'[^a-z0-9]', '', config['name'].lower())}.npz")
+                             config.data / f"called-{re.sub(r'[^a-z0-9]', '', config['name'].lower())}.npz", config.data / "called-nova.npz" if config["name"] == "Jellivo" else None)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._called = -60.0  # when it was called by its name
         self.softer, self._soft_until, self._soft_again = Softer(config.data / "softer.json"), 0.0, 0.0  # other apps, while you talk
@@ -132,7 +132,7 @@ class Server:
         kind = Brain if self.config["mind"] == "gemini" else ClaudeBrain
         brain = kind(self.config, self.desktop, self.memory, self.broadcast, self.speak, self.http_options)
         brain.job_over = self.job_over
-        brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Nova, yes” or “no”".replace("Nova", self.config["name"])
+        brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Jellivo, yes” or “no”".replace("Jellivo", self.config["name"])
         brain.tools.lecture = self.lecture
         brain.stays = lambda: bool(self.speaker and self.speaker.role == "laptop")
         brain.tools.rung, brain.tools.answer_reminder = lambda: [c["text"] for c in self.ringing.values()], self.answer_reminder
@@ -310,7 +310,7 @@ class Server:
     def hey(self) -> dict:
         return {"on": bool(self.config["hey"]), "able": self.name.able, "teachable": self.name.teachable, "taught": self.name.taught, "note": self._name_note, "name": self.config["name"]}
 
-    def open_nova(self) -> None:
+    def open_jellivo(self) -> None:
         """Its window comes to the front, whether it was open, hidden or closed."""
         if self.aside.show():
             return
@@ -325,11 +325,11 @@ class Server:
             self.desktop._to_front(*window)
 
     async def come_forward(self, request: web.Request) -> web.Response:
-        """You started Nova again while it was running."""
+        """You started Jellivo again while it was running."""
         token = (await request.content.read(200)).decode("ascii", "ignore")
         if not self.is_own_page(request) or self.config.role(token) != "laptop":
             raise web.HTTPForbidden()
-        self.open_nova()
+        self.open_jellivo()
         return web.Response(status=204)
 
     def wish(self, what: str, *about) -> None:
@@ -337,7 +337,7 @@ class Server:
         if what == "talk":
             self.talk()
         elif what == "open":
-            self.open_nova()
+            self.open_jellivo()
         elif what == "stop":
             self.brain.stop()
         elif what == "answer":
@@ -405,7 +405,7 @@ class Server:
         return "OK." if card else ""
 
     def about_reminder(self, text: str, surely: bool) -> tuple[str, datetime.datetime | None] | None:
-        """Is this your answer to a reminder that waits on the screen? Its buttons are Nova's own, so Claude can't see or press them.
+        """Is this your answer to a reminder that waits on the screen? Its buttons are Jellivo's own, so Claude can't see or press them.
         surely: it is your voice, or typed."""
         if not self.ringing or not (found := reminders.answered(text, self.config["name"])):
             return None
@@ -709,7 +709,7 @@ class Server:
             client.push({"t": "town_note", "text": "I can’t reach the weather service now. Try again later."})
 
     async def other_ai(self, request: web.Request) -> web.Response:
-        """ChatGPT, Cursor or another AI on this laptop uses Nova's hands over MCP. Only with the key from connect_ai.py, and not from the phone's address."""
+        """ChatGPT, Cursor or another AI on this laptop uses Jellivo's hands over MCP. Only with the key from connect_ai.py, and not from the phone's address."""
         file = self.config.data / AI_KEY
         key = file.read_text("ascii").strip() if file.exists() else ""
         given = request.headers.get("Authorization", "").encode()
@@ -719,7 +719,7 @@ class Server:
         if request.method != "POST":  # it offers no stream of its own
             raise web.HTTPMethodNotAllowed(request.method, ["POST"])
         if not isinstance(self.brain, ClaudeBrain):
-            raise web.HTTPServiceUnavailable(text="Nova's Settings are on Gemini. Other AIs can only use its hands while they are on another agent, which needn't be installed for that")
+            raise web.HTTPServiceUnavailable(text="Jellivo's Settings are on Gemini. Other AIs can only use its hands while they are on another agent, which needn't be installed for that")
         return await Toolbox(self.brain.lent, self.brain.lend).answer(request)
 
     async def socket(self, request: web.Request) -> web.WebSocketResponse:
@@ -772,7 +772,7 @@ class Server:
         if client.aside:
             self.aside.came(client)
             if self.aside.wanted:  # when its page is ready
-                asyncio.get_running_loop().call_later(0.5, self.open_nova)
+                asyncio.get_running_loop().call_later(0.5, self.open_jellivo)
         elif role == "laptop" and (self.aside.page or self.aside.starting):  # you opened the real one
             self.aside.close()
         try:
@@ -1154,7 +1154,7 @@ class Server:
     def not_chosen(self, client: Client) -> str:
         """Why this phone may not be talked through, or nothing."""
         app = self.config["phone_app"]
-        return f"You have chosen to talk through the {PHONES[app]} app. Nova’s Settings on the laptop change that." if client.role == "phone" and app in PHONES and client.app != app else ""
+        return f"You have chosen to talk through the {PHONES[app]} app. Jellivo’s Settings on the laptop change that." if client.role == "phone" and app in PHONES and client.app != app else ""
 
     async def use_mind(self, client: Client | None, mind: str, command: str = "") -> None:
         """Change the one agent that thinks and acts."""

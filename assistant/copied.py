@@ -1,4 +1,4 @@
-"""What you copied lately, for "paste the link I copied earlier". It is only kept in memory: when Nova ends, it is gone. Passwords, codes and card numbers are left out
+"""What you copied lately, for "paste the link I copied earlier". It is only kept in memory: when Jellivo ends, it is gone. Passwords, codes and card numbers are left out
 where that can be seen: from what the app that they come from tells Windows, and from what they look like."""
 
 from __future__ import annotations
@@ -167,7 +167,7 @@ class Copies:
         if now == self._number:
             return
         first, self._number = self._number is None, now
-        if first or not self.on():  # what was there before Nova isn't looked at
+        if first or not self.on():  # what was there before Jellivo isn't looked at
             return
         window = self.desktop.in_front()
         if self.desktop._secret(window.handle, window.title):

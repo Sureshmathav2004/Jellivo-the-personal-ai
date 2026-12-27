@@ -1,6 +1,6 @@
 """Start with Windows, without a window. It is a task that Windows runs as soon as you sign in.
 
-The usual list of startup apps is too slow for that: Windows works through it one app at a time, about half a minute each, so Nova came minutes
+The usual list of startup apps is too slow for that: Windows works through it one app at a time, about half a minute each, so Jellivo came minutes
 later. That list is only used if Windows refuses the task. You see the task in Task Scheduler. `python -m assistant.autostart on` or `off` changes it.
 """
 
@@ -15,11 +15,11 @@ from xml.sax.saxutils import escape
 from .config import ROOT
 
 LIST, NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "Personal AI"
-TASK = "Nova at sign-in"
+TASK = "Nova at sign-in"  # its name before, which stays: else an update would start it twice
 # Also on battery, without an end, and not behind other programs, which is what tasks get otherwise.
 XML = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Starts Nova as soon as you sign in</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Starts Jellivo as soon as you sign in</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -85,7 +85,7 @@ def is_on() -> bool | None:
 def turn(on: bool) -> None:
     _known.clear()
     if on:
-        _list(not _add_task())  # never both, or Nova would start twice
+        _list(not _add_task())  # never both, or Jellivo would start twice
     else:
         _tasks("/delete", "/f")
         _list(False)

@@ -24,4 +24,4 @@ except Exception as error:
     if sys.platform == "win32":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, f"Nova stopped: {error}\n\nMore about it is in {log}", "Personal AI", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, f"Jellivo stopped: {error}\n\nMore about it is in {log}", "Personal AI", 0x10)

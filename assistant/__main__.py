@@ -69,7 +69,7 @@ def open_window(url: str, data: Path, hidden: bool = False) -> subprocess.Popen 
 
 
 def own_windows(data: Path) -> list[psutil.Process]:
-    """The browser behind Nova's window, if it runs. Your own Chrome uses another folder, so it is never meant."""
+    """The browser behind Jellivo's window, if it runs. Your own Chrome uses another folder, so it is never meant."""
     folder, found = f"--user-data-dir={data / 'window'}", []
     for process in psutil.process_iter(["name"]):
         try:

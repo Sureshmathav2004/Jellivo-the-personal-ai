@@ -1,4 +1,4 @@
-"""Nova's creature on the desktop: the small jellyfish of light from web/creature.js, so change both.
+"""Jellivo's creature on the desktop: the small jellyfish of light from web/creature.js, so change both.
 
 It is drawn with the lines and gradients that are part of Windows (GDI+): no pictures, no video, and nothing extra to load.
 """
@@ -372,7 +372,7 @@ RING_SECONDS, RING_PAD = 1.1, 12
 
 
 def ring(c: Canvas, wide: float, high: float, t: float) -> None:
-    """The ring around what Nova is clicking, whose middle is 0, 0. t: seconds since it began."""
+    """The ring around what Jellivo is clicking, whose middle is 0, 0. t: seconds since it began."""
     seen, drawn = 1 - max(0.0, min(1.0, (t - 0.75) / 0.35)), min(1.0, t / 0.32)
     w, h = wide / 2 + 7, high / 2 + 7
     r = min(14, w, h)

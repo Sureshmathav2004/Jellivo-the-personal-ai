@@ -19,11 +19,11 @@ WAITS_SECONDS = 1800  # how long "send it" still means a message that is waiting
 ANSWER_SECONDS = 90  # how long a yes or no is about the message that you were read
 CHATS_AT_ONCE = 4  # with more than that, you are told whose they are first
 LONG = 15  # so many new messages in one chat are too many to read out unasked
-REFUSALS = 3  # after so many in a row, WhatsApp isn't worked in from behind any more until Nova starts again
+REFUSALS = 3  # after so many in a row, WhatsApp isn't worked in from behind any more until Jellivo starts again
 LATELY = 3  # for so many requests, "Sam" is the Sam that you have just heard from or written to
 SURE, UNLIKE = 0.8, 0.65  # how alike a name has to sound to be taken, and how unlike the next one has to be
 NO = re.compile(r"\W*(?:no\W+)?(?:no|nope|cancel(?: (?:it|that|the message))?|(?:do not|don['’]?t)(?: send)?(?: (?:it|that|the message))?|never ?mind|forget it|leave it|(?:delete|remove|clear|discard) (?:it|that|the message|the text))"
-                r"(?:\W+(?:thanks|thank you|please|nova))?\W*", re.I)
+                r"(?:\W+(?:thanks|thank you|please|jellivo|nova))?\W*", re.I)
 AGREE = r"(?:yes|yeah|yep|yup|ok|okay|sure|correct|(?:that['’]?s )?(?:right|good|fine|perfect)|go ahead|do it)"
 YES = re.compile(rf"\W*{AGREE}(?:\W+(?:{AGREE}|please|thanks))*\W*", re.I)
 FIRST_YES = re.compile(rf"\W*{AGREE}(?:\W+(?:{AGREE}|please))*\W+(?:(?:and|you can|now)\W+)*", re.I)
@@ -52,7 +52,7 @@ class Messaging(Behind):
         super().__init__()
         self.waiting: Waiting | None = None
         self._by_mouse: set[str] = set()  # kinds of controls that only listen to the mouse
-        self._behind = 0  # WhatsApp's window, while Nova works in it behind yours
+        self._behind = 0  # WhatsApp's window, while Jellivo works in it behind yours
         self._minimised = 0  # the same, if it was minimised before
         self._forward, self._refused = 0, 0  # the request for which it had to come to the front after all, and how often in a row that was so
         self._there = 0  # WhatsApp's window
@@ -64,7 +64,7 @@ class Messaging(Behind):
 
     # ---- finding the way -------------------------------------------------------
     async def _view(self, right: Callable[[View], bool] = lambda v: True, seconds: float = 3) -> View:
-        """WhatsApp's window, as soon as it looks right, or as it is when the time is over. You may have clicked on Nova's meanwhile."""
+        """WhatsApp's window, as soon as it looks right, or as it is when the time is over. You may have clicked on Jellivo's meanwhile."""
         end = time.monotonic() + seconds
         while True:
             view = chat.look(await self.hands(self.desktop.tree, self._there))
@@ -121,7 +121,7 @@ class Messaging(Behind):
             await self.hands(self.desktop.lower_again, window)
 
     async def _in_front(self) -> None:
-        """What you do with Nova can put another window on top at any time, and that one would get the clicks and letters."""
+        """What you do with Jellivo can put another window on top at any time, and that one would get the clicks and letters."""
         if not self._behind and (await self.hands(self.desktop.in_front)).handle != self._there:
             await self.hands(self.desktop._to_front, self._there, "WhatsApp")
 
@@ -231,7 +231,7 @@ class Messaging(Behind):
         return name if len(heard) == len(chat.words(name)) else " ".join(heard)
 
     def _can_only_be(self, name: str, fits: list[str]) -> bool:
-        """Of these, is it clearly this one: the only one you have just heard from or written to, or the one you told Nova about?"""
+        """Of these, is it clearly this one: the only one you have just heard from or written to, or the one you told Jellivo about?"""
         lately = [n for n in fits if self.request - self._lately.get(n, -LATELY - 1) <= LATELY]
         notes = [set(chat.words(note["text"])) for note in self.memory.notes()]
         return name in fits and [name] in (lately, [n for n in fits if any(set(chat.words(n)) <= note for note in notes)])

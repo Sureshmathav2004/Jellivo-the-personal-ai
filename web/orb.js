@@ -1,4 +1,4 @@
-// Nova's creature, or a plain circle instead. It moves only while something is going on, so a window that just waits costs nothing.
+// Jellivo's creature, or a plain circle instead. It moves only while something is going on, so a window that just waits costs nothing.
 import { Creature } from './creature.js?15';
 const canvas = document.querySelector('#orb canvas'), paint = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const LIGHTS = [['70 120 255', 1, 0, 0.5], ['214 92 255', -0.8, 2.1, 0.55], ['60 224 255', 1.3, 4.2, 0.62], ['112 70 255', -0.5, 5.2, 0.3]]; // colour, pace, where it starts, how far out

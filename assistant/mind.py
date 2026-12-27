@@ -144,7 +144,7 @@ them, tell them the main things from your notes, and that they can see and chang
 
 
 LEFT = {"name": "claude_limit", "description": "How much is left of their Claude plan's limit, and when it is full again", "inputSchema": {"type": "object", "properties": {}}}
-# What other AIs on this laptop may use, see lend(). Not what Nova knows about you, nor what needs a word that you say to Nova.
+# What other AIs on this laptop may use, see lend(). Not what Jellivo knows about you, nor what needs a word that you say to Jellivo.
 LENT = {"look_at_screen", "click", "type_text", "fill_form", "press_keys", "scroll", "drag", "switch_window", "minimize_window", "open_app", "open_url",
         "open_file", "find_files", "selected_files", "read_document", "arrange_files", "write_document", "do_steps", "wait", "sound", "undo", "laptop_status"}
 PASSING = re.compile(r"connect|network|internet|enotfound|econn|etimedout|eai_again|socket|fetch failed|timed? ?out|overloaded|internal server error|\b(?:50\d|52\d)\b|temporarily", re.I)
@@ -1183,12 +1183,12 @@ class ClaudeBrain(Brain):
         return self._shown(result)
 
     async def lend(self, name: str, args: dict) -> list[dict]:
-        """A step for another AI on this laptop. What needs your Allow still does, and after your stop nothing goes on until you talk to Nova again."""
+        """A step for another AI on this laptop. What needs your Allow still does, and after your stop nothing goes on until you talk to Jellivo again."""
         if name not in LENT:
             return self._shown({"error": f"no tool called {name}"})
         if self.working or self.jobs.closed:
-            return self._shown({"error": "Nova is busy with something that the user asked it for. Try again when it is done"})
-        self.tools.said, self.tools.sayings = "", []  # a "send it" that you said to Nova is no yes to another AI
+            return self._shown({"error": "Jellivo is busy with something that the user asked it for. Try again when it is done"})
+        self.tools.said, self.tools.sayings = "", []  # a "send it" that you said to Jellivo is no yes to another AI
         self.tools.request += 1  # nor is your Allow for the step before
         self.lending += 1
         self.notify({"t": "status", "state": "working", "detail": self.describe(name, args)})
@@ -1271,7 +1271,7 @@ class ClaudeBrain(Brain):
             self.play(f"{message['title']} {'Shall I?' if message['say'] else 'Tap Allow if that’s right.'}")
 
     def reply(self, text: str, yours: bool) -> bool:
-        """Was this your yes or no to what Nova wants to do? yours: it is surely your voice. Else your yes needs its name, which no video says."""
+        """Was this your yes or no to what Jellivo wants to do? yours: it is surely your voice. Else your yes needs its name, which no video says."""
         tools, instant = self.tools, self.instant
         if not tools.pending or STOP.fullmatch(text) or time.monotonic() - tools.asked_at < SAID_BEFORE_SECONDS:
             return False

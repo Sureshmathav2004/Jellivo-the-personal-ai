@@ -1,9 +1,9 @@
-"""Hears its name while the microphone of the page is off: "Hey Nova", "Nova, open my notes".
+"""Hears its name while the microphone of the page is off: "Hey Jellivo", "Jellivo, open my notes".
 
 This happens on the laptop itself. No sound is kept or sent anywhere until the name was said: only then does Chrome begin to listen, as
 after a click. It works only while somebody makes a sound, so a silent room costs nothing.
 
-There are two ways. A small model knows how most people say "Hey Nova". It doesn't understand everybody, so you can also say the name a few
+There are two ways. A small model knows how most people say "Hey Jellivo". It doesn't understand everybody, so you can also say the name a few
 times: from then on it compares what it hears with that, in whatever accent, and needs no model.
 """
 
@@ -27,7 +27,10 @@ if TYPE_CHECKING:
 RATE, BLOCK = 16000, 1600  # a tenth of a second
 HERE = Path(__file__).resolve().with_name("heymodel")
 # How the model spells the name, how much it is helped, and how sure it has to be. The last ones are the name alone.
-NAMES = {"nova": ["▁HE Y ▁NO V A :2.0 #0.1 @hey", "▁HE Y ▁NO VER :2.0 #0.1 @hey", "▁HI ▁NO V A :2.0 #0.1 @hey", "▁OKAY ▁NO V A :2.0 #0.1 @hey", "▁O K ▁NO V A :2.0 #0.1 @hey",
+_JELLIVO = ("▁JE LL Y ▁ VO", "▁JE LL I VO", "▁JE LL O VO", "▁JE LL E VO", "▁JE LL A ▁ VO", "▁JE LL Y V AL", "▁JE LL Y ▁ VO L", "▁JE LL Y F O", "▁JE LL A VO", "▁JE LL E V AL",
+            "▁JE LI VE A", "▁JE LL A V A", "▁JE LL IF A", "▁JE LL A B O", "▁JE LL Y B O")  # it doesn't know the word, so it writes it in many ways
+NAMES = {"jellivo": [*(f"{hey} {name} :2.0 #0.1 @hey" for hey in ("▁HE Y", "▁HI", "▁OKAY", "▁O K") for name in _JELLIVO), *(f"{name} :3.0 #0.08 @alone" for name in _JELLIVO[:-1])],
+         "nova": ["▁HE Y ▁NO V A :2.0 #0.1 @hey", "▁HE Y ▁NO VER :2.0 #0.1 @hey", "▁HI ▁NO V A :2.0 #0.1 @hey", "▁OKAY ▁NO V A :2.0 #0.1 @hey", "▁O K ▁NO V A :2.0 #0.1 @hey",
                   "▁NO V A :3.0 #0.05 @alone", "▁NO VER :3.0 #0.08 @alone", "▁NO V ER :3.0 #0.08 @alone", "▁NO V AR :3.0 #0.08 @alone"]}
 BEFORE, AFTER = 5, 8  # blocks that it also gets around a sound
 KEPT = 30  # blocks that it still has, for the pause before the name and the name itself
@@ -70,6 +73,8 @@ class Ears:
 
 class Name(Ears):
     """Finds the name in the sound that it gets, said as most people say it."""
+
+    checked = False  # as in Taught, where it matters
 
     def __init__(self, name: str):
         import sherpa_onnx
@@ -115,7 +120,7 @@ class Name(Ears):
         self.given += 1
 
     def _begins(self, back: int) -> bool:
-        """Is there a pause before the name? In "a supernova" or "I like Nova Scotia" there is none, and nobody is called.
+        """Is there a pause before the name? In "I like Jellivo" or, for Nova, in "a supernova" there is none, and nobody is called.
         back: how many blocks ago the O of it was."""
         louds = [loud for _, loud in self.past]
         name, before = louds[-back - 2:], louds[-back - 6:-back - 3]
@@ -190,6 +195,23 @@ class Taught(Ears):
         if far < AMID - (0 if self.checked else SURER):
             self.amid = far, since, min(since + long // 5 + 2, KEPT - 2)
         return None
+
+
+class Both(Name):
+    """It has a new name, which you haven't taught it yet. Until then it also hears the old one, as you taught it that."""
+
+    def __init__(self, name: str, before: Path):
+        self.old = Taught(before)
+        super().__init__(name)
+
+    def reset(self) -> None:
+        super().reset()
+        self.old.reset()
+
+    def hear(self, block: array.array) -> tuple[int, int] | None:
+        self.old.checked = self.checked
+        old = self.old.hear(block)
+        return super().hear(block) or old
 
 
 def shape(sound: bytes, all_of_it: bool = False) -> np.ndarray | None:
@@ -313,10 +335,11 @@ class Microphone:
 
 
 class Listener:
-    """called(sound): the name was said, and how it sounded. note(text): what is in the way, "" when it is over. examples: how you say it, if you taught it."""
+    """called(sound): the name was said, and how it sounded. note(text): what is in the way, "" when it is over. examples: how you say it, if you taught it.
+    before: how you said the name that it had before."""
 
-    def __init__(self, name: str, called: Callable[[bytes], None], note: Callable[[str], None] = lambda text: None, examples: Path | None = None):
-        self.name, self.called, self.note, self.examples = name, called, note, examples
+    def __init__(self, name: str, called: Callable[[bytes], None], note: Callable[[str], None] = lambda text: None, examples: Path | None = None, before: Path | None = None):
+        self.name, self.called, self.note, self.examples, self.before = name, called, note, examples, before
         self.lesson: Lesson | None = None
         self.checked = False  # does called() find out whose voice that was?
         self.open, self.echo = Microphone, Echo()
@@ -327,7 +350,16 @@ class Listener:
     @property
     def able(self) -> bool:
         """Does it know what the name sounds like?"""
-        return self.teachable and (self.taught or self.name.lower() in NAMES and bool(importlib.util.find_spec("sherpa_onnx")))
+        return self.teachable and (self.taught or self.known or self._old)
+
+    @property
+    def known(self) -> bool:
+        """Is there a model that knows how most people say it?"""
+        return self.name.lower() in NAMES and bool(importlib.util.find_spec("sherpa_onnx"))
+
+    @property
+    def _old(self) -> bool:
+        return bool(self.before and self.before.exists())
 
     @property
     def teachable(self) -> bool:
@@ -374,14 +406,19 @@ class Listener:
         """It wasn't you, or nobody could listen."""
         self._since = None
 
+    def _ears(self) -> Ears:
+        if self.taught or self._old and not self.known:
+            return Taught(self.examples if self.taught else self.before)
+        return (Both(self.name, self.before) if self._old else Name(self.name)) if self.able else Ears()
+
     def _run(self, over: threading.Event) -> None:
         ears = microphone = None
         said = ""
         while not over.is_set():
             try:
-                ears = ears or (Taught(self.examples) if self.taught else Name(self.name) if self.able else Ears())
+                ears = ears or self._ears()
                 microphone = self.open()
-                print("hey: listening", {Taught: "as you taught it", Name: "as most people say it"}.get(type(ears), ""))
+                print("hey: listening", {Taught: "as you taught it", Name: "as most people say it", Both: "as most people say it, and for the name before"}.get(type(ears), ""))
                 if said:
                     self.note(said := "")
                 ears.reset()

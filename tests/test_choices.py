@@ -16,7 +16,7 @@ from assistant.memory import Memory
 from assistant.mind import ClaudeBrain
 from assistant.server import Server
 
-# An agent that speaks the Agent Client Protocol. It wants to use a tool of Nova's, then a command of its own, and tells what it was allowed.
+# An agent that speaks the Agent Client Protocol. It wants to use a tool of Jellivo's, then a command of its own, and tells what it was allowed.
 AGENT = r'''
 import json, sys
 def send(**m): print(json.dumps({"jsonrpc": "2.0", **m}), flush=True)
@@ -42,22 +42,22 @@ for line in sys.stdin:
 
 
 @pytest.fixture
-def nova(tmp_path):
+def jellivo(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"creature": "off", "hey": False}), "utf-8")
     server = Server(Config(tmp_path), Desktop(), Memory(tmp_path / "memory.db"))
     server.brain.wake = lambda: None
     return server
 
 
-def test_one_phone_app_and_one_agent(nova, monkeypatch):
+def test_one_phone_app_and_one_agent(jellivo, monkeypatch):
     monkeypatch.setattr(ClaudeBrain, "wake", lambda self: None)
     monkeypatch.setattr(agent, "problem", lambda *_: asyncio.sleep(0, ""))
 
     async def run():
-        async with TestClient(TestServer(nova.app)) as http:
+        async with TestClient(TestServer(jellivo.app)) as http:
             async def phone(system):
                 ws = await http.ws_connect("/ws", headers={"User-Agent": f"Mozilla/5.0 ({system})"})
-                await ws.send_json({"t": "hello", "token": nova.config["phone_token"]})
+                await ws.send_json({"t": "hello", "token": jellivo.config["phone_token"]})
                 return ws
 
             async def told(ws, kind):
@@ -65,31 +65,31 @@ def test_one_phone_app_and_one_agent(nova, monkeypatch):
                     pass
                 return m
 
-            async def choose(token=nova.config["laptop_token"], **what):
+            async def choose(token=jellivo.config["laptop_token"], **what):
                 return (await http.post("/choose", json={"token": token, **what})).status
 
             iphone, android = await phone("iPhone"), await phone("Linux; Android 15")
             await iphone.send_json({"t": "voice", "on": True})  # nothing is chosen yet, so either may
             await told(iphone, "status")
-            assert nova.speaker.app == "iphone"
+            assert jellivo.speaker.app == "iphone"
 
-            assert await choose(nova.config["phone_token"], phone="android") == await choose("", agent="codex") == 403
+            assert await choose(jellivo.config["phone_token"], phone="android") == await choose("", agent="codex") == 403
             assert await choose(phone="android") == 200
-            assert "Android app" in (await told(iphone, "voice_off"))["why"] and nova.speaker is None
+            assert "Android app" in (await told(iphone, "voice_off"))["why"] and jellivo.speaker is None
             await iphone.send_json({"t": "voice", "on": True})
-            assert "Android app" in (await told(iphone, "voice_off"))["why"] and nova.speaker is None
+            assert "Android app" in (await told(iphone, "voice_off"))["why"] and jellivo.speaker is None
             await android.send_json({"t": "voice", "on": True})
-            while not nova.speaker:
+            while not jellivo.speaker:
                 await asyncio.sleep(0.01)
-            assert nova.speaker.app == "android"
+            assert jellivo.speaker.app == "android"
 
             for mind, kind in (("codex", agent.Codex), ("other", agent.Other)):
                 assert await choose(agent=mind, command="some-agent acp") == 200
-                assert type(nova.brain.claude) is kind and nova.speaker is None  # the new one begins with the microphone off
-                assert not {"claude_limit", "think_harder"} & {t["name"] for t in nova.brain.claude.tools}
-            assert await choose(agent="gemini") == 200 and type(nova.brain) is Brain
+                assert type(jellivo.brain.claude) is kind and jellivo.speaker is None  # the new one begins with the microphone off
+                assert not {"claude_limit", "think_harder"} & {t["name"] for t in jellivo.brain.claude.tools}
+            assert await choose(agent="gemini") == 200 and type(jellivo.brain) is Brain
             assert await choose(agent="nobody", phone="nokia") == 200  # changes nothing
-            saved = Config(nova.config.data)
+            saved = Config(jellivo.config.data)
             assert (saved["phone_app"], saved["mind"], saved["agent_command"]) == ("android", "gemini", "some-agent acp")
 
     asyncio.run(asyncio.wait_for(run(), 30))
@@ -126,20 +126,20 @@ def test_another_agent(tmp_path):
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
-def test_the_chosen_agent_writes_the_notes(nova, tmp_path):
+def test_the_chosen_agent_writes_the_notes(jellivo, tmp_path):
     (tmp_path / "agent.py").write_text(AGENT, "utf-8")
 
     async def run():
         command = f'"{sys.executable}" "{tmp_path / "agent.py"}"'
         assert "photosynthesis" in await lecture.written("", "photosynthesis", "other", command)
-        nova.config.values["mind"] = "gemini"
+        jellivo.config.values["mind"] = "gemini"
         with pytest.raises(LookupError, match="Gemini"):  # told before the lecture, not after it
-            await nova.brain.tools.do_take_notes()
+            await jellivo.brain.tools.do_take_notes()
 
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
 def test_every_agent_gets_the_same_skill():
     root = Path(__file__).resolve().parent.parent
-    ours, theirs = ((root / folder / "skills/nova-voice-control/SKILL.md").read_text("utf-8") for folder in (".agents", ".claude"))
+    ours, theirs = ((root / folder / "skills/jellivo-voice-control/SKILL.md").read_text("utf-8") for folder in (".agents", ".claude"))
     assert ours == theirs

@@ -1,15 +1,15 @@
 import * as speech from './speech.js?15';
 import * as orb from './orb.js?15';
 import { lend, feed, stop as lendNoMore } from './lend.js?16';
-import * as log from './log.js?16';
+import * as log from './log.js?17';
 import * as player from './player.js?15';
 import * as about from './about.js?17';
-import * as own from './own.js?15';
+import * as own from './own.js?16';
 import * as job from './job.js?15';
 import * as plan from './limit.js?15';
 const $ = (id) => document.getElementById(id);
 const store = (() => { try { return localStorage; } catch { return {}; } })();
-const android = window.novaAndroid; // the Android app, see android/
+const android = window.jellivoAndroid; // the Android app, see android/
 const app = navigator.standalone === true || Boolean(android); // opened from the Home Screen
 let ws, role, retry = 0, hasKey = false, mind = 'claude', [token, ...wishes] = location.hash.slice(1).split('&');
 let talkSoon = wishes.includes('talk'), aside = wishes.includes('aside'); // aside: this window is hidden, you see only the jellyfish on your desktop
@@ -261,7 +261,7 @@ function reads(on) { // the voice begins, or is over
   if (!talking && !laptopSound && !checking) audio.suspend();
 }
 const session = (type) => { if (navigator.audioSession) navigator.audioSession.type = type; }; // so that the iPhone also plays with its silent switch on
-// The microphone rests while Nova speaks, on an iPhone that would be silent otherwise.
+// The microphone rests while Jellivo speaks, on an iPhone that would be silent otherwise.
 let resting = 0;
 async function rest(on) {
   clearTimeout(resting);

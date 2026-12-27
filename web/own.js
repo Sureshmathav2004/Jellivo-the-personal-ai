@@ -28,7 +28,7 @@ function show(note) {
   const known = state.places.length > 0, elsewhere = known && !state.places.includes(here);
   $('lesson').hidden = true; $('only').hidden = $('forget-voice').hidden = !known; $('teach-voice').hidden = false;
   $('only-me').checked = state.on;
-  $('teach-voice').textContent = !known ? 'Teach Nova my voice' : elsewhere ? `Teach it on this ${here} too` : 'Teach it again';
+  $('teach-voice').textContent = !known ? 'Teach Jellivo my voice' : elsewhere ? `Teach it on this ${here} too` : 'Teach it again';
   $('own-note').textContent = note ?? (!known ? 'Read six short sentences aloud, once. Then I listen only to you. I keep numbers that describe your voice on this laptop, never a recording. It isn’t a lock: a recording of you could get through.'
     : elsewhere ? `I learned your voice on the ${state.places[0]}. This ${here} hears you a little differently, so six sentences here make it surer.`
       : 'If I ever leave you out by mistake, press “That was me”. If somebody else gets through, say “that wasn’t me”. I learn from both. Anybody can say “stop”.');

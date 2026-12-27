@@ -23,7 +23,7 @@ UNFINISHED = re.compile(r".*\b(?:and|or|then|at|by|for|to|on|in|before|after|unt
 
 # ---- what you say to one that has rung ----
 _ONE = r"(?:(?:the|that|this|my|your) )?(?:last |new )?(?:reminder|notification|notice|alert|pop ?up|card|bubble)"
-_WHERE = rf"(?: (?:(?:which|that)(?: is|'s) |there )?(?:in|on|of|from|for|with|at)(?: (?:the|{_ONE}|(?:the )?nova(?:'s)?(?: (?:window|bubble|app|page|card|icon))?|(?:the )?(?:corner|screen|jellyfish|octopus)))?)*"
+_WHERE = rf"(?: (?:(?:which|that)(?: is|'s) |there )?(?:in|on|of|from|for|with|at)(?: (?:the|{_ONE}|(?:the )?jellivo(?:'s)?(?: (?:window|bubble|app|page|card|icon))?|(?:the )?(?:corner|screen|jellyfish|octopus)))?)*"
 _PRESS = r"(?:click|press|tap|hit|choose|select|push)(?:ed)?(?: on)?(?: (?:the|that|this|your))?"
 _TICK = rf"(?:mark|set|tick|check)(?: off)?(?: (?:it|that|this|{_ONE}))?(?: (?:as|off|off as))?"
 PRESSED = re.compile(rf"(?:{_PRESS}|{_TICK}) (?:done|dun|donne)(?: (?:button|one|option))?{_WHERE}|(?:dismiss|close|clear|remove|hide|get rid of|take away|tick off|answer) {_ONE}{_WHERE}|"
@@ -43,10 +43,10 @@ def answered(text: str, name: str, now: dt.datetime | None = None) -> tuple[str,
     now = now or dt.datetime.now()
     said = " ".join(re.sub(r"[^\w\s':]", " ", text.lower().replace("’", "'")).split())
     called = re.escape(name.lower())
-    said = re.sub(rf"\b{called}\b", "nova", said)
-    said = re.sub(r"^(?:(?:hey|please|and|so|now|just|yes|yeah|no|well|oh|then|can you|could you|will you|i said|i mean|i want you to|nova)\s+|(?:ok|okay) (?=\S))+", "", said)
+    said = re.sub(rf"\b{called}\b", "jellivo", said)
+    said = re.sub(r"^(?:(?:hey|please|and|so|now|just|yes|yeah|no|well|oh|then|can you|could you|will you|i said|i mean|i want you to|jellivo)\s+|(?:ok|okay) (?=\S))+", "", said)
     said = re.sub(r"(?:(?<!\bnot)\s+(?:please|now|thanks|thank you|ok|okay))+$", "", said)
-    short = re.sub(r"\s+nova$", "", said)
+    short = re.sub(r"\s+jellivo$", "", said)
     for words in dict.fromkeys((said, short)):
         if EVERYONE.fullmatch(words):
             return "all", None, False

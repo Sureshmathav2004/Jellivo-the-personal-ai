@@ -1,4 +1,4 @@
-"""Does the Android app work? Taps and types in it like you would, in an emulator, with the real Nova at the other end.
+"""Does the Android app work? Taps and types in it like you would, in an emulator, with the real Jellivo at the other end.
 GitHub runs this on Linux after every change, see .github/workflows/android.yml:
 
     xvfb-run -s "-screen 0 1600x900x24" uv run python android/try_it.py TEST.apk REAL.apk PICTURES

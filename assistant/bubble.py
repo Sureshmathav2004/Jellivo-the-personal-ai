@@ -1,4 +1,4 @@
-"""The small bubble beside Nova's creature: what Nova heard and says, what it asks you, your reminders, and the menu.
+"""The small bubble beside Jellivo's creature: what Jellivo heard and says, what it asks you, your reminders, and the menu.
 
 This is only what it shows, for how long, and how it looks. swim.py puts it on the screen and says where your mouse is.
 """
@@ -14,14 +14,14 @@ from .creature import Canvas
 INK, DIM, PALE = (244, 243, 251), (182, 179, 210), (168, 152, 255)
 NOTE_SECONDS, HEARD_SECONDS, HINT_SECONDS, MENU_SECONDS = 5, 8, 0.6, 12
 OTHERS_SECONDS = 20  # so that a television doesn't fill the corner with "not your voice"
-LONG, LONG_COMMAND = 300, 260  # letters. What is longer is for Nova's window
+LONG, LONG_COMMAND = 300, 260  # letters. What is longer is for Jellivo's window
 MOST, LEAST, PAD, EDGE, TIP, HIGHEST = 290, 90, 14, 12, 9, 168  # EDGE: room around it for its glow
 
 
 @dataclass(frozen=True)
 class Button:
     says: str
-    does: tuple  # what Nova is told, such as ("answer", 3, True)
+    does: tuple  # what Jellivo is told, such as ("answer", 3, True)
     strong: bool = False
 
 
@@ -36,7 +36,7 @@ class Card:
 
 
 CLOSE = Button("Cancel", ("close",))
-OPEN = Button("Open Nova", ("open",), True)
+OPEN = Button("Open Jellivo", ("open",), True)
 
 
 def short(text: str, most: int = 90) -> str:
@@ -47,7 +47,7 @@ def short(text: str, most: int = 90) -> str:
 class Bubble:
     def __init__(self, clock: Callable[[], float] = time.monotonic):
         self.clock = clock
-        self.waiting: dict[tuple, Card] = {}  # until you answer: questions about what Nova may do, and reminders
+        self.waiting: dict[tuple, Card] = {}  # until you answer: questions about what Jellivo may do, and reminders
         self.menu: Card | None = None
         self.talking = False  # with the laptop, and not with the iPhone. Only then does it show what is said
         self.heard, self.said, self.doing, self.aloud = "", "", "", False
@@ -59,7 +59,7 @@ class Bubble:
 
     # ---- what happens ------------------------------------------------------------
     def heed(self, m: dict) -> None:
-        """What Nova tells its windows."""
+        """What Jellivo tells its windows."""
         what, now = m["t"], self.clock()
         if what == "ask":
             long = len(m["detail"]) > LONG_COMMAND
@@ -127,23 +127,23 @@ class Bubble:
 
     # ---- the menu ------------------------------------------------------------------
     def open_menu(self, moved: bool) -> None:
-        rows = [Button("Stop listening" if self.talking else "Talk to me", ("talk",)), Button("Open Nova’s window", ("open",))]
+        rows = [Button("Stop listening" if self.talking else "Talk to me", ("talk",)), Button("Open Jellivo’s window", ("open",))]
         if self.doing:
             rows.insert(0, Button("Stop what you’re doing", ("stop",)))
         if moved:
             rows.append(Button("Back to the corner", ("corner",)))
-        rows += [Button("Hide the jellyfish", ("ask_hide",)), Button("Quit Nova", ("ask_quit",))]
+        rows += [Button("Hide the jellyfish", ("ask_hide",)), Button("Quit Jellivo", ("ask_quit",))]
         self.menu, self._left = Card(buttons=tuple(rows), menu=True), self.clock()
 
     def press(self, does: tuple) -> tuple | None:
-        """You pressed a button. What is for Nova comes back."""
+        """You pressed a button. What is for Jellivo comes back."""
         self.menu, self._note = None, None
         self._left = self.clock()
         if does[0] == "ask_quit":
-            self.menu = Card("Turn Nova off?", "Your iPhone can’t start me again. Double-click Start in my folder for that.", dim=True,
-                             buttons=(CLOSE, Button("Quit Nova", ("quit",), True)))
+            self.menu = Card("Turn Jellivo off?", "Your iPhone can’t start me again. Double-click Start in my folder for that.", dim=True,
+                             buttons=(CLOSE, Button("Quit Jellivo", ("quit",), True)))
         elif does[0] == "ask_hide":
-            self.menu = Card("Hide the jellyfish?", "I keep listening for your shortcut keys. To see me here again: Settings, “Nova’s creature”.", dim=True,
+            self.menu = Card("Hide the jellyfish?", "I keep listening for your shortcut keys. To see me here again: Settings, “Jellivo’s creature”.", dim=True,
                              buttons=(CLOSE, Button("Hide", ("hide",), True)))
         elif does[0] in ("answer", "ring"):
             self.waiting.pop(({"answer": "ask"}.get(does[0], does[0]), does[1]), None)

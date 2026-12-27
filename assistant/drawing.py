@@ -1,4 +1,4 @@
-"""Nova draws in Paint: a picture that is on the screen, or one of its own. What takes much memory (strokes, NumPy) is loaded with the first drawing."""
+"""Jellivo draws in Paint: a picture that is on the screen, or one of its own. What takes much memory (strokes, NumPy) is loaded with the first drawing."""
 
 from __future__ import annotations
 

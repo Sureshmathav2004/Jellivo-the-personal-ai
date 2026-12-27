@@ -24,7 +24,7 @@ OPEN, DONE, FAILED, SKIPPED, WAITS = "open", "done", "failed", "skipped", "waits
 LOOKING = {"look_at_screen", "find_files", "selected_files", "open_apps", "laptop_status", "recall", "reminders", "weather", "brief", "watches", "project_changes",
            "remember", "forget", "note_mistake", "not_me", "claude_limit"}
 
-_HELLO = r"(?:(?:ok(?:ay)?|so|now|well|right|please|listen(?: carefully| up| to me)?|hey|nova|and|this time|today)\W+)*"
+_HELLO = r"(?:(?:ok(?:ay)?|so|now|well|right|please|listen(?: carefully| up| to me)?|hey|jellivo|nova|and|this time|today)\W+)*"
 _BIG = r"(?:really|very|quite|pretty|new|big|bigger|large|huge|long|longer|serious|important|major|complex|complicated|difficult|hard|whole|special|full|proper|next)"
 _THING = r"(?:task|job|work|project|assignment|mission)s?"
 _WITH = r"(?:\W+(?:to do|now|with\W+(?:\w+\W+){0,3}?instructions?))*"
@@ -34,19 +34,19 @@ _ANNOUNCED = re.compile(
     rf"{_WILL}(?:give|giving|tell|explain|assign|hand)\W+(?:(?:to\W+)?you\W+)?(?:about\W+)?(?:an?|one|some|the|another|my|this|your)?\W*(?:{_BIG}\W+(?:and\W+)?)*{_THING}(?:\W+(?:for|to) you)?{_WITH}"
     rf"|(?:i(?:['’]ve| have)?(?: got)?|we have|here(?:['’]s| is| comes)|there(?:['’]s| is))\W+(?:an?|one|some|the|another|my|your)\W+(?:(?:{_BIG}\W+(?:and\W+)?)+{_THING}(?:\W+for you)?|{_THING}\W+for you){_WITH}"
     rf"|(?:new\W+)?(?:big|serious|long)\W+{_THING}(?: for you)?{_WITH}"
-    rf")(?:\W+(?:please|ok(?:ay)?|ready|nova|so|listen(?: carefully| up)?|are you ready|here (?:it is|you go|we go)|it is|this is it)\b)*(?=(?P<ends>[\s.,:;!?…-]*))", re.I)
+    rf")(?:\W+(?:please|ok(?:ay)?|ready|jellivo|nova|so|listen(?: carefully| up)?|are you ready|here (?:it is|you go|we go)|it is|this is it)\b)*(?=(?P<ends>[\s.,:;!?…-]*))", re.I)
 _ALL = (r"(?:(?:and|so|ok(?:ay)?|now|right|well)\W+)*(?:(?:that(?:['’]?s| is| was| will be| would be)|this is|it(?:['’]?s| is))\W+(?:it|all|everything|the end|the (?:whole |full )?(?:task|job|thing))(?:\W+(?:for now|from me|i want|i need|you need(?: to know)?))?"
-        r"|(?:i(?:['’]?m| am)\W+)?(?:done|finished)|nothing (?:else|more)|no more|you can (?:start|begin|go ahead)(?: now)?|(?:now )?(?:start|begin|go ahead)(?: now)?)(?:\W+(?:nova|thanks|thank you|please|now))*")
+        r"|(?:i(?:['’]?m| am)\W+)?(?:done|finished)|nothing (?:else|more)|no more|you can (?:start|begin|go ahead)(?: now)?|(?:now )?(?:start|begin|go ahead)(?: now)?)(?:\W+(?:jellivo|nova|thanks|thank you|please|now))*")
 _FINISHED = re.compile(rf"\W*{_ALL}\W*", re.I)
-_AND_FINISHED = re.compile(rf"(?:^|[.,;!?]\s*|\s+)(?:(?:and|so|ok(?:ay)?)\W+)*(?:that['’]?s|that is|that was)\W+(?:it|all|everything)(?:\W+(?:for now|from me))?(?:\W+(?:nova|thanks|thank you|please))*\W*$", re.I)
+_AND_FINISHED = re.compile(rf"(?:^|[.,;!?]\s*|\s+)(?:(?:and|so|ok(?:ay)?)\W+)*(?:that['’]?s|that is|that was)\W+(?:it|all|everything)(?:\W+(?:for now|from me))?(?:\W+(?:jellivo|nova|thanks|thank you|please))*\W*$", re.I)
 _START = r"(?:start|begin|go|go on|go for it|proceed|please|now|please do|perfect|exactly|right|correct|great|good|absolutely|definitely|of course|that['’]?s (?:it|what i want|what i meant)|start (?:it|the (?:job|task)|now)|you can (?:start|begin|go ahead)|sounds (?:good|right|great|perfect)|looks (?:good|right|great|perfect)|all (?:good|right)|alright|fine|yes i do)"
-_AGREED = re.compile(rf"\W*(?:(?:nova|yes|yeah|yep|yup|ok|okay|sure|correct|(?:that['’]?s )?(?:right|good|fine|perfect)|go ahead|do it|{_START}|thanks|thank you)\W*)+", re.I)
-_LATER = re.compile(r"\W*(?:(?:no|ok(?:ay)?|nova|please|yes|but)\W+)*(?:not (?:now|yet|right now|today)|later(?: on)?|(?:do (?:it|that) )?(?:tonight|tomorrow|later)|wait(?: with (?:it|that))?|hold (?:on|it|that)|keep it(?: for later)?)(?:\W+(?:please|thanks|nova))*\W*", re.I)
-_REFUSED = re.compile(r"\W*(?:(?:no|nova|please|ok(?:ay)?)\W+)*(?:no|(?:don['’]?t|do not)(?: (?:do|start|begin))?(?: (?:it|that|this|the (?:job|task)))?|drop (?:it|that|the (?:job|task))|forget (?:it|that|about it|the (?:job|task))|never ?mind)(?:\W+(?:please|thanks|thank you|nova))*\W*", re.I)
-_GO_ON = re.compile(r"\W*(?:(?:ok(?:ay)?|nova|please|now|yes|and|can you|could you|you can)\W+)*(?:(?:go|carry|move) on|continue|carry on|resume|start|begin|do|finish|proceed|try)(?: with| again with)?\W+(?:the|that|this|my|your)\W+"
+_AGREED = re.compile(rf"\W*(?:(?:jellivo|nova|yes|yeah|yep|yup|ok|okay|sure|correct|(?:that['’]?s )?(?:right|good|fine|perfect)|go ahead|do it|{_START}|thanks|thank you)\W*)+", re.I)
+_LATER = re.compile(r"\W*(?:(?:no|ok(?:ay)?|jellivo|nova|please|yes|but)\W+)*(?:not (?:now|yet|right now|today)|later(?: on)?|(?:do (?:it|that) )?(?:tonight|tomorrow|later)|wait(?: with (?:it|that))?|hold (?:on|it|that)|keep it(?: for later)?)(?:\W+(?:please|thanks|jellivo|nova))*\W*", re.I)
+_REFUSED = re.compile(r"\W*(?:(?:no|jellivo|nova|please|ok(?:ay)?)\W+)*(?:no|(?:don['’]?t|do not)(?: (?:do|start|begin))?(?: (?:it|that|this|the (?:job|task)))?|drop (?:it|that|the (?:job|task))|forget (?:it|that|about it|the (?:job|task))|never ?mind)(?:\W+(?:please|thanks|thank you|jellivo|nova))*\W*", re.I)
+_GO_ON = re.compile(r"\W*(?:(?:ok(?:ay)?|jellivo|nova|please|now|yes|and|can you|could you|you can)\W+)*(?:(?:go|carry|move) on|continue|carry on|resume|start|begin|do|finish|proceed|try)(?: with| again with)?\W+(?:the|that|this|my|your)\W+"
                     r"(?:(?:big|last|old|same|other|rest of the|whole|open|stopped)\W+)*(?:task|job|work|steps?|rest)(?:\W+(?:again|now|please|thanks))*\W*", re.I)
-_FORGET = re.compile(r"\W*(?:(?:ok(?:ay)?|nova|please|no)\W+)*(?:forget|drop|cancel|delete|remove|stop)(?: about)?\W+(?:the|that|this|my)\W+(?:(?:big|last|old|whole|open|stopped)\W+)*(?:task|job|work)(?:\W+(?:please|thanks))*\W*", re.I)
-_BARE_GO_ON = re.compile(r"\W*(?:(?:ok(?:ay)?|nova|please|now|yes)\W+)*(?:continue|go on|carry on|resume|proceed)(?:\W+(?:please|now|nova))*\W*", re.I)
+_FORGET = re.compile(r"\W*(?:(?:ok(?:ay)?|jellivo|nova|please|no)\W+)*(?:forget|drop|cancel|delete|remove|stop)(?: about)?\W+(?:the|that|this|my)\W+(?:(?:big|last|old|whole|open|stopped)\W+)*(?:task|job|work)(?:\W+(?:please|thanks))*\W*", re.I)
+_BARE_GO_ON = re.compile(r"\W*(?:(?:ok(?:ay)?|jellivo|nova|please|now|yes)\W+)*(?:continue|go on|carry on|resume|proceed)(?:\W+(?:please|now|jellivo|nova))*\W*", re.I)
 
 _DOING = ("search|find|look|google|research|write|type|draft|create|make|do|build|save|open|send|compare|summari[sz]e|collect|gather|download|put|copy|paste|move|rename|convert|translate|check|read|go|print|"
           "export|attach|email|upload|draw|install|fix|update|add|delete|remove|list|rank|sort|calculate|work out|fill|call it|name it|include|explain|analy[sz]e|plan|prepare|record|share|choose|pick|note")

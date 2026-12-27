@@ -20,7 +20,7 @@ jobs:
           ./gradlew assembleDebug assembleRelease lintRelease 2>&1 | tee build.log \
             || { grep -E "^e: |[Ee]rror:|went wrong" -A3 build.log | head -40 | sed 's/^/::error::/'; exit 1; }
           cp build/outputs/apk/release/*.apk PersonalAI.apk
-      # An emulator with the app, and the real Nova on a display that nobody sees.
+      # An emulator with the app, and the real Jellivo on a display that nobody sees.
       - uses: astral-sh/setup-uv@v10.4.2
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq xvfb

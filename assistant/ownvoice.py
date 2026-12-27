@@ -38,7 +38,7 @@ REMEMBERED_SECONDS = 300
 PAUSE_FRAMES = 25  # a quarter of a second between two requests
 LEARNED = 40  # voices of yours that it keeps for each device
 SENTENCES = [
-    "Hey Nova, open YouTube and look for some relaxing music.",
+    "Hey Jellivo, open YouTube and look for some relaxing music.",
     "What’s the weather like today, and do I need an umbrella?",
     "Scroll down a little, then click on the first picture.",
     "Remind me at quarter past seven to call my friend back.",

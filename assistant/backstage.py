@@ -1,4 +1,4 @@
-"""Nova's hands in a window that lies behind yours, so that a job goes on there while you do something else.
+"""Jellivo's hands in a window that lies behind yours, so that a job goes on there while you do something else.
 
 Chrome, and the many apps that are made with it, listen to clicks and letters that are left for their window, whatever lies on
 top. Nothing of that reaches the window in which you work, and your mouse stays where it is.

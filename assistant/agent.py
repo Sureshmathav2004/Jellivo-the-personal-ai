@@ -1,4 +1,4 @@
-"""Another agent than Claude Code as Nova's mind, kept open in the same way: Codex, with your ChatGPT plan, or any that speaks the
+"""Another agent than Claude Code as Jellivo's mind, kept open in the same way: Codex, with your ChatGPT plan, or any that speaks the
 Agent Client Protocol (agentclientprotocol.com). It gets this assistant's tools as Claude does, with the same Allow button."""
 
 from __future__ import annotations
@@ -21,9 +21,9 @@ SIGN_IN = {"claude": "Claude Code isn’t signed in on the laptop. Open a termin
            "codex": "Codex isn’t signed in on the laptop. Open a terminal there, type codex login, and sign in with your ChatGPT account.",
            "other": "Your agent isn’t signed in on the laptop. Open a terminal there, start it, and sign in."}
 START_SECONDS = 60
-ME = {"name": "nova", "title": "Nova", "version": "1"}
-TRUSTED = {"GEMINI_CLI_TRUST_WORKSPACE": "true"}  # it starts in an empty folder of Nova's own. Without this, Gemini CLI leaves Nova's tools out there
-# What Codex has besides Nova's tools. Here it is to use the laptop only through those, where you can stop it and are asked first.
+ME = {"name": "jellivo", "title": "Jellivo", "version": "1"}
+TRUSTED = {"GEMINI_CLI_TRUST_WORKSPACE": "true"}  # it starts in an empty folder of Jellivo's own. Without this, Gemini CLI leaves Jellivo's tools out there
+# What Codex has besides Jellivo's tools. Here it is to use the laptop only through those, where you can stop it and are asked first.
 CODEX_OWN = ("shell_tool", "unified_exec", "computer_use", "browser_use", "in_app_browser", "apps", "plugins", "multi_agent", "image_generation", "hooks", "goals")
 
 
@@ -224,7 +224,7 @@ class Other(Agent):
         able = (await self._call("initialize", protocolVersion=1, clientInfo=ME, clientCapabilities={"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False})
                 ).get("agentCapabilities") or {}
         if not (able.get("mcpCapabilities") or {}).get("http"):
-            raise RuntimeError("Your agent can’t use Nova’s tools, because it doesn’t speak MCP over HTTP")
+            raise RuntimeError("Your agent can’t use Jellivo’s tools, because it doesn’t speak MCP over HTTP")
         self._sees = bool((able.get("promptCapabilities") or {}).get("image"))
         self.toolbox = Toolbox(self.tools, self.step)
         address = await self.toolbox.open()
@@ -251,7 +251,7 @@ class Other(Agent):
             self.size = update.get("used") or 0
 
     async def _asked(self, method: str, params: dict) -> dict | None:
-        """It may use Nova's tools, which ask you themselves when that is needed. Nothing else that it wants an approval for."""
+        """It may use Jellivo's tools, which ask you themselves when that is needed. Nothing else that it wants an approval for."""
         if method != "session/request_permission":
             return None
         call = params.get("toolCall") or {}

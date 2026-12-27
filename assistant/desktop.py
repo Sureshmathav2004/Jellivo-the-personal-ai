@@ -297,7 +297,7 @@ class Desktop(Backstage):
         return Window(handle, self._title(handle), self._program(handle))
 
     def window(self) -> Window:
-        """Where Nova looks, clicks and types: the window in front, or that of a job that goes on behind it."""
+        """Where Jellivo looks, clicks and types: the window in front, or that of a job that goes on behind it."""
         if self.at_work and self.still_open(self.at_work):
             return Window(self.at_work, self._title(self.at_work), self._program(self.at_work))
         return self.in_front()
@@ -968,7 +968,7 @@ class Desktop(Backstage):
                 self.moved_on, self.moved_to = self.touched, there
 
     def _own(self, window: int) -> bool:
-        """Nova's window, the creature or its bubble. A click there, such as on Allow, doesn't mean that you work somewhere else now."""
+        """Jellivo's window, the creature or its bubble. A click there, such as on Allow, doesn't mean that you work somewhere else now."""
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(pid))
         return pid.value == os.getpid() or self._title(window) == self.own_title
@@ -1122,7 +1122,7 @@ class Desktop(Backstage):
 
     def step_aside(self) -> None:
         """Talking to the assistant can put its own window in front. What you mean is the one behind it."""
-        if self.at_work:  # the job is somewhere else, so you can look at Nova's window meanwhile
+        if self.at_work:  # the job is somewhere else, so you can look at Jellivo's window meanwhile
             return
         front = self.in_front()
         if front.title != self.own_title or front.process not in ("chrome.exe", "msedge.exe"):
@@ -1166,7 +1166,7 @@ class Desktop(Backstage):
         return self._overlay
 
     def show_click(self, target: Element, x: int, y: int, what: str = "working") -> None:
-        """So that you see what Nova does without your mouse. Nobody waits for it."""
+        """So that you see what Jellivo does without your mouse. Nobody waits for it."""
         if self.at_work or target.window and target.window == self.behind and self._window_at(x, y) != target.window:
             return  # it happens behind what you see
         if self.creature and self.creature.on:
@@ -1287,7 +1287,7 @@ class Desktop(Backstage):
         self.last_action = self.last_pointer = time.monotonic()
 
     def _make_way(self) -> None:
-        """You can click the creature. Nova's own clicks go through it, to what is under it."""
+        """You can click the creature. Jellivo's own clicks go through it, to what is under it."""
         if self.creature:
             self.creature.stand_aside()
 

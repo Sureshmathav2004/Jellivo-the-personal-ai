@@ -1,6 +1,6 @@
 """Tells you when Claude Code has finished, or waits for you, while you do something else: in VS Code, in a terminal or in the Claude app.
 
-Claude Code writes down each step of a session in a file of its own on this laptop. Nova only reads what has been added to those files, without the AI, and changes nothing."""
+Claude Code writes down each step of a session in a file of its own on this laptop. Jellivo only reads what has been added to those files, without the AI, and changes nothing."""
 
 from __future__ import annotations
 

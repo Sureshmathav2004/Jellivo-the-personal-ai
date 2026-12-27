@@ -1,7 +1,7 @@
-"""Makes what other apps play softer while you talk to Nova, and as loud as before afterwards.
+"""Makes what other apps play softer while you talk to Jellivo, and as loud as before afterwards.
 
-It only turns down what sounds at that moment, each app for itself, so Nova's own voice stays as it is. How loud they were is also kept in a
-file: Windows remembers an app's volume, so if Nova were ended in the meantime, that app would stay soft.
+It only turns down what sounds at that moment, each app for itself, so Jellivo's own voice stays as it is. How loud they were is also kept in a
+file: Windows remembers an app's volume, so if Jellivo were ended in the meantime, that app would stay soft.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ class Softer:
         now = [(name, volume, loud) for name, sounds, volume in self.apps() if sounds and name and name not in self.before and (loud := volume.GetMasterVolume()) > 0.02]
         if now:
             self.before |= {name: loud for name, _, loud in now}
-            self._keep()  # first, in case that was the last thing that Nova could do
+            self._keep()  # first, in case that was the last thing that Jellivo could do
             for _, volume, loud in now:
                 volume.SetMasterVolume(loud * SOFTER, None)
         return len(now)

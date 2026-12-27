@@ -1,6 +1,6 @@
 """Your code: opening a project in VS Code, running it, what has changed, and commits and pull requests.
 
-Everything goes through the git on this laptop with your own sign-in. Nova never sees a password or token.
+Everything goes through the git on this laptop with your own sign-in. Jellivo never sees a password or token.
 """
 
 from __future__ import annotations

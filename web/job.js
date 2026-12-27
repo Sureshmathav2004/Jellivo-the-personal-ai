@@ -1,4 +1,4 @@
-// The card of a big job: what Nova has understood, your yes, and how far it is.
+// The card of a big job: what Jellivo has understood, your yes, and how far it is.
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
 const NAMES = { asks: 'Shall I start?', aside: 'Kept for later', runs: 'Working on it', stopped: 'Not finished yet', over: 'All done' };

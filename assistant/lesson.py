@@ -18,8 +18,8 @@ from .memory import SECRET
 WATCH_ME = (r"(?:please )?(?:(?:now |just )?watch (?:me|what i(?:'m| am)? do(?:ing)?|how i do (?:it|this|that))|(?:let me|i(?:'ll| will| want to| would like to|'d like to)) (?:show|teach) you"
             r"(?: how(?: i do (?:it|this|that)|(?: it| this)(?: is|'s) done)?| something| a (?:new )?(?:process|job|routine|task)| this(?: process| job)?)?|learn from me)")
 LEARN = r"(?:remember|learn|memori[sz]e|save|record) (?:this|the|that|my) (?:whole )?(?:process|procedure|workflow|routine|job|task|steps?)(?: (?:as|and call it|called) (.+))?"
-DONE = re.compile(r"\W*(?:(?:ok|okay|alright|all right|right|and|so|now|yes|nova)[ ,.]+)*(?:(?:(?:i(?:'m| am) |we(?:'re| are) |it(?:'s| is) )?(?:all )?(?:done|finished|ready)|the end|"
-                  r"that(?:'s| is| was) (?:it|all|everything|the end))(?: now| then)?|(?:stop|finish|end) (?:watching|recording|learning)(?: me)?)(?:[ ,.]+(?:nova|thanks|thank you|please))*\W*", re.I)
+DONE = re.compile(r"\W*(?:(?:ok|okay|alright|all right|right|and|so|now|yes|jellivo|nova)[ ,.]+)*(?:(?:(?:i(?:'m| am) |we(?:'re| are) |it(?:'s| is) )?(?:all )?(?:done|finished|ready)|the end|"
+                  r"that(?:'s| is| was) (?:it|all|everything|the end))(?: now| then)?|(?:stop|finish|end) (?:watching|recording|learning)(?: me)?)(?:[ ,.]+(?:jellivo|nova|thanks|thank you|please))*\W*", re.I)
 LONGEST_SECONDS = 900
 MOST = 80
 PRIVATE = re.compile(r"\b(?:pass(?:word|code|phrase)|pin|cvv|cvc|security code|card number|sort code|account number|iban)\b", re.I)

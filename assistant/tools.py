@@ -976,7 +976,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         return self.dictated() or self.message_waits()
 
     def may_send(self) -> bool:
-        """You have just said "send it", about what Nova has typed here and you have seen: that is your yes. In a chat with an AI, nobody else reads it."""
+        """You have just said "send it", about what Jellivo has typed here and you have seen: that is your yes. In a chat with an AI, nobody else reads it."""
         front, (window, since) = self.desktop.window(), self._typed_in
         yours = front.handle == window and time.monotonic() - since < WAITS_SECONDS and self.acted == 0 and dictation.sort(FIRST_YES.sub("", self.said, count=1))[1] == "send"
         return not self.desktop.in_terminal() and (yours or front.process in ASSISTANTS)

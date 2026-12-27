@@ -2,7 +2,7 @@
 
 Each time Claude has done something for you without a hitch, the steps are kept. If the next time they were the same, that is the way to do it, and
 from then on they are taken at once. It also sees what changes in between: after "play Garnet on YouTube" and "play Amber Road on YouTube" it can
-play anything there. Kept are only steps that open, click, type or press something. Never learned: what Nova asks you about first (sending, deleting,
+play anything there. Kept are only steps that open, click, type or press something. Never learned: what Jellivo asks you about first (sending, deleting,
 buying), what you want an answer to, and what means something else each time, such as "open this". "Close this tab" is fine: that is the same key each time. If a step isn't possible, or it ends in another
 app than before, Claude takes over. And what you call wrong, undo or stop is forgotten.
 """

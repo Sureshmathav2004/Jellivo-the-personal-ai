@@ -1,4 +1,4 @@
-"""Can another AI use Nova's hands, and only as far as it may? Doesn't touch the screen, the mouse or the microphone."""
+"""Can another AI use Jellivo's hands, and only as far as it may? Doesn't touch the screen, the mouse or the microphone."""
 
 import asyncio
 import json
@@ -20,7 +20,7 @@ def world(tmp_path):
     return Server(Config(tmp_path), Desktop(), Memory(tmp_path / "memory.db"))
 
 
-def with_nova(server, test):
+def with_jellivo(server, test):
     async def run():
         async with TestClient(TestServer(server.app)) as http:
             async def ask(method, headers=KEY, **params):
@@ -48,7 +48,7 @@ def test_only_with_the_key_and_only_on_this_laptop(world):
         (world.config.data / AI_KEY).unlink()
         assert await ask("tools/list") == 403
 
-    with_nova(world, test)
+    with_jellivo(world, test)
 
 
 def test_what_it_may_do(world):
@@ -66,7 +66,7 @@ def test_what_it_may_do(world):
 
         tools.do_undo, tools.do_laptop_status = approved, looked
         tools.said, tools.sayings = "send it", ["send it"]
-        assert await use("laptop_status") == {"result": "done"} and ran == [("", [])]  # what you said to Nova is no yes to it
+        assert await use("laptop_status") == {"result": "done"} and ran == [("", [])]  # what you said to Jellivo is no yes to it
         for name in ("recall", "run_command", "write_message", "claude_limit", "halt", "copied", "paste_copied"):
             assert "no tool called" in (await use(name))["error"]
 
@@ -84,9 +84,9 @@ def test_what_it_may_do(world):
         world.brain.stop()
         tools.do_wait = lambda seconds: tools.hands(int)
         assert "pressed stop" in (await use("wait", seconds=1))["error"]
-        tools.heard()  # you talk to Nova again
+        tools.heard()  # you talk to Jellivo again
         world.brain._answering = asyncio.create_task(asyncio.sleep(9))
         assert "busy" in (await use("laptop_status"))["error"] and len(ran) == 1
         world.brain._answering.cancel()
 
-    with_nova(world, test)
+    with_jellivo(world, test)

@@ -1,4 +1,4 @@
-// Nova's creature: a small jellyfish made of light. assistant/creature.py draws the same one on the desktop, so change both.
+// Jellivo's creature: a small jellyfish made of light. assistant/creature.py draws the same one on the desktop, so change both.
 // It is all lines and gradients: no pictures and no video. When nothing moves any more, nobody draws it.
 const RIBBONS = 7, JOINTS = 9, LINK = 7.4, REACH = 118; // how far it glows around its middle, at its normal size
 const VIOLET = [150, 108, 255], BLUE = [47, 155, 255];
@@ -146,7 +146,7 @@ function question(c, x, y, strength) {
   c.beginPath(); c.arc(x, y - 6, 7, -2.9, 1.1); c.quadraticCurveTo(x, y + 3, x, y + 7); c.stroke();
   c.beginPath(); c.arc(x, y + 14.5, 0.6, 0, 7); c.stroke(); c.restore();
 }
-// The ring that it draws around what Nova is clicking. t: seconds since it began. Says whether there is still something to see.
+// The ring that it draws around what Jellivo is clicking. t: seconds since it began. Says whether there is still something to see.
 export function ring(c, [left, top, right, bottom], t) {
   const gone = Math.max(0, (t - 0.75) / 0.35), drawn = Math.min(1, t / 0.32);
   if (gone >= 1) return false;

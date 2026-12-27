@@ -52,7 +52,7 @@ const subscription = async () => (await (await navigator.serviceWorker?.getRegis
 const same = (sub) => { const k = sub.options?.applicationServerKey; return !k || btoa(String.fromCharCode(...new Uint8Array(k))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === pushKey; };
 async function showPush(app) {
   $('push').disabled = !able;
-  if (!able) { $('push-note').textContent = window.novaAndroid ? 'The Android app can’t do this yet. The laptop still rings.' : app ? 'This needs iOS 16.4 or newer.' : 'This works in the icon on your Home Screen, not in Safari.'; return; }
+  if (!able) { $('push-note').textContent = window.jellivoAndroid ? 'The Android app can’t do this yet. The laptop still rings.' : app ? 'This needs iOS 16.4 or newer.' : 'This works in the icon on your Home Screen, not in Safari.'; return; }
   const sub = await subscription();
   $('push').checked = Boolean(sub && Notification.permission === 'granted' && same(sub));
   if (sub && Notification.permission === 'granted' && !same(sub)) { send({ t: 'push_off', endpoint: sub.endpoint }); return turnOn(); } // the laptop has a new key
@@ -96,7 +96,7 @@ export function history(m) {
 }
 async function copy() {
   const text = mistakes.map((e) => [`${new Date(e.ts * 1000).toLocaleString()} (${e.place})`, `I said: ${e.asked}`, `It did: ${e.did.join('; ') || 'nothing'}`, e.answer && `It said: ${e.answer}`, e.meant && `I meant: ${e.meant}`].filter(Boolean).join('\n')).join('\n\n');
-  try { await navigator.clipboard.writeText(`Nova's fix list\n\n${text}`); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'It couldn’t be copied'; }
+  try { await navigator.clipboard.writeText(`Jellivo's fix list\n\n${text}`); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'It couldn’t be copied'; }
   setTimeout(() => { $('copy').textContent = 'Copy the list'; }, 3000);
 }
 

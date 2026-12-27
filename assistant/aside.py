@@ -1,7 +1,7 @@
-"""Nova's window without the window: it listens and talks while you see only the creature on your desktop.
+"""Jellivo's window without the window: it listens and talks while you see only the creature on your desktop.
 
 Chrome turns your voice into words, so a page has to be open for that. This one is started hidden, and Windows shows nothing of
-it. It is the same page with the same settings, so if you open Nova's window meanwhile, everything that was said is in it. When you
+it. It is the same page with the same settings, so if you open Jellivo's window meanwhile, everything that was said is in it. When you
 have stopped talking, it goes away and gives its memory back.
 """
 

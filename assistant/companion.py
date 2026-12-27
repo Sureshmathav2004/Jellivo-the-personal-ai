@@ -1,7 +1,7 @@
-"""Where Nova's creature is on the desktop and what it is doing. It only follows what happens: Nova never waits for it.
+"""Where Jellivo's creature is on the desktop and what it is doing. It only follows what happens: Jellivo never waits for it.
 
-It rests in Nova's own window while you can see that, otherwise in the corner above the clock, or where you have dragged it.
-There it is of use as well: you can talk to Nova through it, see swim.py. While Nova works, it swims to what is clicked or
+It rests in Jellivo's own window while you can see that, otherwise in the corner above the clock, or where you have dragged it.
+There it is of use as well: you can talk to Jellivo through it, see swim.py. While Jellivo works, it swims to what is clicked or
 written in, and home again afterwards.
 """
 
@@ -23,7 +23,7 @@ CORNER = 62, 88  # how far it waits from the edges, unless you dragged it elsewh
 @dataclass
 class Places:
     home: tuple[float, float] = (0, 0)
-    in_window: bool = False  # home is Nova's window, which draws it there itself
+    in_window: bool = False  # home is Jellivo's window, which draws it there itself
     work: Box = (0, 0, 1920, 1040)  # the screen without the taskbar
     full_screen: bool = False  # a film, a game or a presentation
 
@@ -41,7 +41,7 @@ class Companion:
         self._did: tuple[str, Box, float] | None = None  # the last click or text: which, where and when
         self._brief, self._until, self._quiet_since = "", 0.0, self.clock()
         self._spot: tuple[float, float] | None = None
-        self.aloud, self.said = False, ""  # is Nova speaking, and what
+        self.aloud, self.said = False, ""  # is Jellivo speaking, and what
         self.bubble = Bubble(lambda: self.clock())
         self.mouse: tuple[float, float] | None = None  # yours, while it is over the creature
         self.held: tuple[float, float] | None = None  # you are dragging it, and where to
@@ -49,7 +49,7 @@ class Companion:
 
     # ---- what happens ----------------------------------------------------------
     def go(self, state: str) -> None:
-        """rest, listening or thinking: what Nova as a whole is doing."""
+        """rest, listening or thinking: what Jellivo as a whole is doing."""
         if state != "rest" or self.state != "rest":
             self._quiet_since = self.clock()
         if self.state == "thinking" and state != "thinking" and self.out and self.clock() >= self._until:
@@ -71,7 +71,7 @@ class Companion:
             self._until = self.clock() + ASK_SECONDS  # its head stays tilted while it waits for your answer
 
     def heed(self, message: dict) -> None:
-        """What Nova tells its windows, such as that it is thinking now."""
+        """What Jellivo tells its windows, such as that it is thinking now."""
         what = message["t"]
         self.bubble.heed(message)
         if what == "status":

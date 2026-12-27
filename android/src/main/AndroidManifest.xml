@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- No backup: the pairing with the laptop stays on this phone. -->
-    <application android:label="Personal AI" android:icon="@mipmap/icon" android:theme="@style/Nova" android:allowBackup="false">
+    <application android:label="Personal AI" android:icon="@mipmap/icon" android:theme="@style/Jellivo" android:allowBackup="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

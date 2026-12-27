@@ -25,24 +25,34 @@ NAMES = [(re.compile(pattern, re.I), name) for pattern, name in (
     (r"\b(?:vs|v s|cs) (?:code|score|cord|court|card|core|coat)\b", "vs code"),
     (r"\bvisual studio (?:cord|court|card|score|coat)\b", "Visual Studio Code"),
 )]
-_CALLED = re.compile(r"(\W*(?:(?:hey|hi|ok|okay|yes|no)\W+)?)(?:innova|in nova|enova|inova|no va|nova's|novo|nover|noah|noa)\b(?! (?:is|was|has|and|said|will)\b)", re.I)
-_CALLED_LAST = re.compile(r"^((?:(?:yes|yeah|no|okay|ok|stop|done|cancel|allow|deny|wait|thanks|thank you|go on|send it)\W+)+)(?:innova|noah|noa)(\W*)$", re.I)
+# Its own name is no word that a browser knows. These are nothing else, wherever they stand.
+_ITSELF = re.compile(r"\b(?:[jg]el+[yiea]+[ -]?(?:v[oa]|voe|voh|vow)|jel+[iey]f+o|[jg]il+[iy][ -]?vo|jol+[iy][ -]?vo)(?P<s>'s)?\b(?! ?-)", re.I)
+# These could be something else, so they only count after "hey", or where you also say its name: in front of a request.
+_LIKE_IT = (r"(?:(?:jell?[yio]|gel+[iy]|jell-o|jolly|jilly|chelly|shelly|telly|deli|julie)[ -]?(?:votes?|vote|v|vol|volt|val|valve|bow|bo|boat|both|though|wo|woe|whoa|fo|foe|four|for|from|of|oh|o)"
+            r"|jell[yio]|gel+[iy]|jealous|gelato|galileo|jolivo|julivo)")
+_BEFORE = r"(?:innova|in nova|enova|inova|no va|nova's|novo|nover|noah|noa|nova(?! (?:scotia|launcher|scotian)))"  # it was called Nova, and you may go on saying that
+_YES_NO = r"(?:hey|hi|ok|okay|yes|no)"
+_CALLED = re.compile(rf"(\W*(?:hey|hi)\W+)(?:{_LIKE_IT}|{_BEFORE})\b(?! (?:is|was|has|and|said|will|bean|beans|baby|babies|fish)\b)|(\W*(?:{_YES_NO}\W+)?)(?:{_BEFORE}|jelly (?:vote|vol|volt|though|wo|woe|whoa|fo|bow))\b(?! (?:is|was|has|and|said|will)\b)", re.I)
+_CALLED_LAST = re.compile(rf"^((?:(?:yes|yeah|no|okay|ok|stop|done|cancel|allow|deny|wait|thanks|thank you|go on|send it)\W+)+)(?:{_BEFORE}|jelly(?: (?:vote|vol|volt|though|wo|woe|whoa|fo|bow|for|four))?|jello)(\W*)$", re.I)
 
 
-def put_right(text: str, name: str = "Nova") -> str:
+def put_right(text: str, name: str = "Jellivo") -> str:
     """The names that were heard as something that nobody says."""
     for wrong, right in NAMES:
         text = wrong.sub(right, text)
-    if name == "Nova":
-        text = _CALLED_LAST.sub(rf"\1{name}\2", _CALLED.sub(rf"\1{name}", text, count=1) if _CALLED.match(text) else text)
+    if name == "Jellivo":
+        text = _ITSELF.sub(rf"{name}\g<s>", text) if _ITSELF.search(text) else text
+        if called := _CALLED.match(text):
+            text = f"{called[1] or called[2] or ''}{name}{text[called.end():]}"
+        text = _CALLED_LAST.sub(rf"\1{name}\2", text)
     return text
 
 
 # ---- the rest is still to come ------------------------------------------------------
-_LEAD = r"(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|nova|can you|could you|will you|would you|i want you to|i want to|you have to) )*"
+_LEAD = r"(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|jellivo|nova|can you|could you|will you|would you|i want you to|i want to|you have to) )*"
 # These say nothing without a thing. "Copy", "send" and "close" can be about what is in front.
 _NEEDS = r"(?:(?:open|type|write|search|look|click|tap|select|switch|go|find|show me|remind me|tell|ask|say|rename|put|draw|play)(?: (?:in|on|for|to|the|up|at|about|like))*)"
-_SURELY = re.compile(rf"{_LEAD}{_NEEDS}|(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|nova) )*(?:can|could|will|would) you|{_LEAD}i (?:want|said|mean|need)(?: you)?(?: to)?|"
+_SURELY = re.compile(rf"{_LEAD}{_NEEDS}|(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|jellivo|nova) )*(?:can|could|will|would) you|{_LEAD}i (?:want|said|mean|need)(?: you)?(?: to)?|"
                      r"(?:.* )?(?:the|an?|my|your|and|or|because|between|called|named)", re.I)
 _MAYBE = re.compile(r".* (?:to|in|on|at|of|for|from|with|into|before|after|than|then|like|if|but|is|are|as|about|until|by)", re.I)
 _CLOSED = re.compile(r".*\b(?:what|who|whose|where|which|how|when)\b.*|.*\b(?:turn|turned|switch|switched|log|logged|sign|signed|zoom|go|come|keep|carry|move|hold|plug|check|stay|lock|leave|put|play)\b(?: \w+){0,4} (?:in|on)", re.I)
