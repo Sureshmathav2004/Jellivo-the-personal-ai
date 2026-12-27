@@ -16,9 +16,9 @@ struct Pairing: Codable, Equatable {
 
     var socket: URL? { URL(string: "wss://\(host)/ws") }
 
-    private static let query: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: "personal-ai", kSecAttrAccount: "laptop",
-    ]
+    private static var query: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "personal-ai", kSecAttrAccount: "laptop"]
+    }
 
     static func load() -> Pairing? {
         var found: CFTypeRef?
