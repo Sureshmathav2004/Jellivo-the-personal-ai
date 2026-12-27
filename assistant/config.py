@@ -12,12 +12,15 @@ DATA = Path(os.environ.get("PERSONAL_AI_DATA", ROOT / "data"))
 WEB = ROOT / "web"
 KEYRING_SERVICE = "personal-ai"
 AI_KEY = "ai-key.txt"  # in data, once you let other AIs use Nova's hands, see connect_ai.py
+PHONES = {"iphone": "iPhone", "android": "Android"}
 GOOGLE = {"api_version": "v1beta"}  # live voice isn't in v1, which Google's library would choose by itself
 
 DEFAULTS = {
     "name": "Nova",
     "port": 8787,
-    "mind": "claude",  # who thinks and acts: "claude", with your Claude plan, or "gemini", with a Google key
+    "mind": "claude",  # the one agent that does what you say: "claude", with your Claude plan, "codex", with your ChatGPT plan, "gemini", with a Google key, or "other"
+    "agent_command": "",  # for "other": what starts it, such as "opencode acp". It has to speak the Agent Client Protocol
+    "phone_app": "",  # the one phone app that you talk through: "iphone" or "android". Empty: not chosen yet, so either
     "claude_model": "auto",  # "haiku", and "sonnet" when a task needs it. Or always the one or the other: "sonnet" uses about ten times as much of the plan
     "claude_effort": "low",  # low is faster, medium or high is more careful
     "model": "gemini-4-live",  # hears, talks and does quick things

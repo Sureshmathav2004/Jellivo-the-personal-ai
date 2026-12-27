@@ -153,13 +153,16 @@ class Conversation:
             if self._listening:  # from now on, the answer is read along with everything else
                 self._listening.cancel()
                 await asyncio.wait({self._listening})
-            await self._send({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
-            await asyncio.wait_for(self._follow(), longest)
+            await asyncio.wait_for(self._turn(content), longest)
         except (asyncio.CancelledError, asyncio.TimeoutError, OSError):
             await self.close()  # the rest of this answer must not turn up in the next one
             raise
         finally:
             self._busy, self.used = False, time.monotonic()
+
+    async def _turn(self, content: list[dict]) -> None:
+        await self._send({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
+        await self._follow()
 
     async def usage(self, seconds: float = 4) -> None:
         """Ask how much of the plan is used, while Claude has nothing to do. That uses nothing of it."""

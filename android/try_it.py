@@ -138,6 +138,7 @@ async def main(debug, real, pictures):
     await fill(link)
     await until("the phone at the laptop", phone, 60)
     await find(r"^Ready")
+    assert phone().app == "android"  # what the choice between the phone apps goes by
     ok("pairs, and the page starts")
 
     # ---- the laptop's screen

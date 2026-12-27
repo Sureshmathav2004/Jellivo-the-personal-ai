@@ -20,11 +20,11 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from . import autostart, claude, connect_phone, heed, notice, push, reminders, voice, workload
+from . import agent, autostart, connect_phone, heed, notice, push, reminders, voice, workload
 from .aside import Aside
 from .brain import STOP, Brain
 from .claude import Toolbox
-from .config import AI_KEY, WEB, Config
+from .config import AI_KEY, PHONES, WEB, Config
 from .desktop import WINDOWS, Desktop
 from .ears import Ears
 from .instant import understand
@@ -49,13 +49,14 @@ LOW_BATTERY = 20  # percent. Below that, the laptop may fall asleep although it 
 
 
 def place(client: Client) -> str:
-    return "iPhone" if client.role == "phone" else "laptop"
+    return "laptop" if client.role != "phone" else "Android phone" if client.app == "android" else "iPhone"
 
 
 class Client:
     def __init__(self, ws: web.WebSocketResponse, role: str, hears: bool = False):
         self.ws, self.role, self.hears = ws, role, hears
         self.outbox: asyncio.Queue = asyncio.Queue(400)
+        self.app = "iphone"  # which of the phone apps this is, for a phone
         self.aside = False  # the laptop's page, but its window is hidden: you see only the creature
         self.view: asyncio.Task | None = None
         self.laptop_sound: Loopback | None = None
@@ -114,6 +115,7 @@ class Server:
         self.app.router.add_get("/", self.page)
         self.app.router.add_post("/keep", self.keep)
         self.app.router.add_post("/open", self.come_forward)
+        self.app.router.add_post("/choose", self.choose)
         self.app.router.add_get("/manifest.json", self.manifest)
         self.app.router.add_route("*", "/mcp", self.other_ai)
         self.app.router.add_static("/", WEB)
@@ -122,10 +124,10 @@ class Server:
         self.app.on_response_prepare.append(self.fresh)
 
     def new_brain(self) -> Brain:
-        kind = ClaudeBrain if self.config["mind"] == "claude" else Brain
+        kind = Brain if self.config["mind"] == "gemini" else ClaudeBrain
         brain = kind(self.config, self.desktop, self.memory, self.broadcast, self.speak, self.http_options)
         brain.job_over = self.job_over
-        brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] != "claude" else "Say “yes” or “no”" if self.guarded else "Say “Nova, yes” or “no”".replace("Nova", self.config["name"])
+        brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Nova, yes” or “no”".replace("Nova", self.config["name"])
         brain.stays = lambda: bool(self.speaker and self.speaker.role == "laptop")
         brain.tools.rung, brain.tools.answer_reminder = lambda: [c["text"] for c in self.ringing.values()], self.answer_reminder
         brain.tools.not_me = lambda: self.own.not_me() if self.guarded else ""
@@ -221,7 +223,7 @@ class Server:
             page.push({"t": "toggle_voice"})
         if pages or self.aside.starting or time.monotonic() - self._opened < 10:  # not a second one while the first is starting
             return
-        ready = self.config["mind"] == "claude" or self.config.api_key()
+        ready = self.config["mind"] != "gemini" or self.config.api_key()
         if not (ready and self.desktop.creature and self.desktop.creature.on and self.aside.open()):
             self._opened = time.monotonic()
             self.open_window(True)
@@ -648,7 +650,7 @@ class Server:
         if request.method != "POST":  # it offers no stream of its own
             raise web.HTTPMethodNotAllowed(request.method, ["POST"])
         if not isinstance(self.brain, ClaudeBrain):
-            raise web.HTTPServiceUnavailable(text="Nova's Settings are on Gemini. Other AIs can only use its hands while they are on Claude, which needn't be installed for that")
+            raise web.HTTPServiceUnavailable(text="Nova's Settings are on Gemini. Other AIs can only use its hands while they are on another agent, which needn't be installed for that")
         return await Toolbox(self.brain.lent, self.brain.lend).answer(request)
 
     async def socket(self, request: web.Request) -> web.WebSocketResponse:
@@ -673,11 +675,12 @@ class Server:
 
         client = Client(ws, role, hears)
         client.aside = aside
+        client.app = "android" if "Android" in request.headers.get("User-Agent", "") else "iphone"
         self.clients.add(client)
         self.stay_awake()
         pump = asyncio.create_task(client.pump())
         client.push({"t": "welcome", "role": role, "name": self.config["name"], "eyes": self.brain.eyes_on,
-                     "has_key": bool(self.config.api_key()), "mind": self.config["mind"], "claude_model": self.config["claude_model"],
+                     "has_key": bool(self.config.api_key()), "mind": self.config["mind"], "agent_command": self.config["agent_command"], "phone_app": self.config["phone_app"], "claude_model": self.config["claude_model"],
                      "own_pointer": bool(self.config["own_pointer"]), "creature": self.config["creature"], "notes": self.memory.notes(),
                      "hotkey": self.config["hotkey"], "hotkey_free": self.shortcut_free, "autostart": autostart.is_on(),
                      "hey": self.hey(), "routines": self.memory.routines(), "reminders": self.memory.reminders(), "town": self.config["town"],
@@ -885,7 +888,10 @@ class Server:
                 self.config.set_api_key(key)
                 self.broadcast({"t": "key_saved"})
         elif client.role == "laptop" and kind == "mind":
-            asyncio.create_task(self.use_mind(client, "claude" if m["mind"] == "claude" else "gemini"))
+            if m["mind"] in agent.WHO:
+                self.later(self.use_mind(client, m["mind"], str(m.get("command", ""))))
+        elif client.role == "laptop" and kind == "phone_app" and m["app"] in PHONES:
+            await self.use_phone(m["app"])
         elif client.role == "laptop" and kind == "claude_model" and m["model"] in workload.CHOICES:
             self.config.values["claude_model"] = m["model"]  # from the next request on
             self.config.save()
@@ -934,8 +940,8 @@ class Server:
     # ---- only your voice --------------------------------------------------------
     @property
     def guarded(self) -> bool:
-        """Does it listen to nobody but you? Gemini hears the sound itself, so only with Claude."""
-        return bool(self.config["only_me"] and self.own.places and self.config["mind"] == "claude")
+        """Does it listen to nobody but you? Gemini hears the sound itself, so not with Gemini."""
+        return bool(self.config["only_me"] and self.own.places and self.config["mind"] != "gemini")
 
     def my_voice(self) -> dict:
         return {"on": self.guarded, "places": self.own.places, "sentences": len(SENTENCES)}
@@ -1033,23 +1039,51 @@ class Server:
             client.laptop_sound = Loopback(lambda packet: loop.call_soon_threadsafe(pass_on, packet),
                                            lambda why: loop.call_soon_threadsafe(client.push, {"t": "laptop_sound_off", "why": why}))
 
-    async def use_mind(self, client: Client, mind: str) -> None:
-        """Change who thinks and acts: Claude or Gemini."""
-        if mind != self.config["mind"]:
+    async def choose(self, request: web.Request) -> web.Response:
+        """From choose.py: which phone app and which agent."""
+        m = await request.json()
+        if not self.is_own_page(request) or self.config.role(m.get("token", "")) != "laptop":
+            raise web.HTTPForbidden()
+        if m.get("phone") in PHONES:
+            await self.use_phone(m["phone"])
+        if m.get("agent") in agent.WHO:
+            await self.use_mind(None, m["agent"], str(m.get("command", "")))
+        return web.json_response({"phones": [c.app for c in self.clients if c.role == "phone"]})
+
+    async def use_phone(self, app: str) -> None:
+        """Only one phone app is talked through. The other one still shows the screen and takes what is typed."""
+        self.config.values["phone_app"] = app
+        self.config.save()
+        self.broadcast({"t": "phone_app", "app": app})
+        if (phone := self.speaker) and self.not_chosen(phone):
+            phone.push({"t": "voice_off", "why": self.not_chosen(phone)})
+            await self.voice(phone, False)
+
+    def not_chosen(self, client: Client) -> str:
+        """Why this phone may not be talked through, or nothing."""
+        app = self.config["phone_app"]
+        return f"You have chosen to talk through the {PHONES[app]} app. Nova’s Settings on the laptop change that." if client.role == "phone" and app in PHONES and client.app != app else ""
+
+    async def use_mind(self, client: Client | None, mind: str, command: str = "") -> None:
+        """Change the one agent that thinks and acts."""
+        command = command.strip()[:500] if mind == "other" else self.config["agent_command"]
+        if (mind, command) != (self.config["mind"], self.config["agent_command"]):
             old, eyes = self.brain, self.brain.eyes_on
-            self.broadcast({"t": "voice_off", "why": f"{mind.capitalize()} takes over."})
-            self.config.values["mind"] = mind
+            self.broadcast({"t": "voice_off", "why": f"{agent.name(mind)} takes over."})
+            self.config.values.update(mind=mind, agent_command=command)
             self.config.save()
             self.brain = self.new_brain()
             self.brain.eyes_on = eyes
             await old.close()
-        self.broadcast({"t": "mind", "mind": mind, "has_key": bool(self.config.api_key())})
-        if mind == "claude" and (problem := await claude.problem()):
+        self.broadcast({"t": "mind", "mind": mind, "agent_command": command, "has_key": bool(self.config.api_key())})
+        if client and (problem := await agent.problem(mind, command)):
             client.push({"t": "mind_note", "text": problem})
 
     async def voice(self, client: Client, on: bool) -> None:
         client.held = False
         if on:
+            if why := self.not_chosen(client):
+                return client.push({"t": "voice_off", "why": why})
             if self.speaker and self.speaker is not client:
                 self.speaker.push({"t": "voice_off", "why": "Voice moved to your other device."})
             called = client.role == "laptop" and self.calling

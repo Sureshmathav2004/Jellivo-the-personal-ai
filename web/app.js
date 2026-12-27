@@ -75,7 +75,7 @@ const on = {
     document.body.classList.toggle('phone', role === 'phone');
     $('screen').hidden = role !== 'phone';
     status('Ready');
-    showMind(m.mind); $('claude-model').value = m.claude_model; $('own-pointer').checked = m.own_pointer; on.hey(m.hey); showCreature(m.creature);
+    showMind(m); on.phone_app({ app: m.phone_app }); $('claude-model').value = m.claude_model; $('own-pointer').checked = m.own_pointer; on.hey(m.hey); showCreature(m.creature);
     $('starts').hidden = m.autostart == null; on.autostart({ on: m.autostart }); $('quit').textContent = `Quit ${m.name}`;
     own.welcome(m); on.eyes({ on: m.eyes }); on.notes(m); about.learn({ on: m.learn }); on.doing({ what: m.doing }); $('asks').replaceChildren(); on.job({ state: '' }); log.welcome(m, app);
     voices = m.voices ?? []; sendReader();
@@ -149,7 +149,8 @@ const on = {
     if (role !== 'laptop') return line('note', 'Add your AI key on the laptop first, under Settings.');
     $('key-note').textContent = m.error || ''; if (!$('settings').open) $('settings').showModal(); $('key').focus(); $('key').select();
   },
-  mind(m) { hasKey = m.has_key; showMind(m.mind); if (mind === 'gemini' && !hasKey) on.need_key({}); },
+  mind(m) { hasKey = m.has_key; showMind(m); if (mind === 'gemini' && !hasKey) on.need_key({}); },
+  phone_app(m) { for (const r of document.getElementsByName('phone-app')) r.checked = r.value === m.app; },
   mind_note(m) { $('mind-note').textContent = m.text; },
   key_saved() { hasKey = true; $('key-note').textContent = 'Saved. Close this and start talking.'; $('key').value = ''; },
   pairing(m) {
@@ -187,10 +188,17 @@ const on = {
   cursor(m) { cursor = m; place(); },
 };
 
-function showMind(name) {
-  mind = name; document.body.classList.toggle('gemini', mind === 'gemini');
+const chromeListens = ' Chrome turns your voice into text with Google’s free service, and reads the answers out.';
+const minds = {
+  claude: `Uses the limits of your own Claude plan, through Claude Code on this laptop.${chromeListens}`,
+  codex: `Uses the limits of your own ChatGPT plan, through Codex on this laptop.${chromeListens}`,
+  gemini: 'Google’s own live voice. It needs a free Google key.',
+  other: `The command that starts an agent which speaks the Agent Client Protocol. It keeps its own tools too, so set there what it may do without asking.${chromeListens}`,
+};
+function showMind(m) {
+  mind = m.mind; $('agent-form').hidden = mind !== 'other'; $('agent-command').value = m.agent_command; $('claude-part').hidden = mind !== 'claude'; document.body.classList.toggle('gemini', mind === 'gemini');
   for (const r of document.getElementsByName('mind')) { r.checked = r.value === mind; r.disabled = false; }
-  $('mind-note').textContent = mind === 'claude' ? 'Uses the limits of your own Claude plan, through Claude Code on this laptop. Chrome turns your voice into text with Google’s free service, and reads the answers out.' : 'Google’s own live voice. It needs a free Google key.';
+  $('mind-note').textContent = minds[mind];
 }
 
 // ---- conversation ------------------------------------------------------------
@@ -297,10 +305,10 @@ async function startTalking() {
     openSpeaker();
     stream = await navigator.mediaDevices.getUserMedia(MICROPHONE);
     if (role === 'laptop') send({ t: 'echo', gone: String(stream.getAudioTracks()[0].getSettings().echoCancellation) });
-    takeSound(() => mind !== 'claude' || far || own.only()); // else the browser listens itself, below
+    takeSound(() => mind === 'gemini' || far || own.only()); // else the browser listens itself, below
     lendNoMore();
     talking = true; android?.talking(true); send({ t: 'voice', on: true }); $('hold').hidden = role !== 'phone'; hold('');
-    if (mind === 'claude') listen();
+    if (mind !== 'gemini') listen();
     if (role === 'phone') awake = await navigator.wakeLock?.request('screen').catch(() => null); // the screen stays on while you talk
     $('orb').setAttribute('aria-pressed', 'true'); $('orb').setAttribute('aria-label', 'Stop talking');
   } catch (error) {
@@ -402,7 +410,9 @@ $('quit').onclick = ({ target }) => { // it asks once more, because the iPhone c
   setTimeout(() => { delete target.dataset.sure; target.textContent = name; }, 5000);
 };
 $('unpair').onclick = () => send({ t: 'unpair' });
-for (const r of document.getElementsByName('mind')) r.onchange = () => { for (const other of document.getElementsByName('mind')) other.disabled = true; send({ t: 'mind', mind: r.value }); };
+for (const r of document.getElementsByName('mind')) r.onchange = () => { for (const other of document.getElementsByName('mind')) other.disabled = true; send({ t: 'mind', mind: r.value, command: $('agent-command').value }); };
+$('agent-form').onsubmit = (e) => { e.preventDefault(); send({ t: 'mind', mind: 'other', command: $('agent-command').value }); };
+for (const r of document.getElementsByName('phone-app')) r.onchange = () => send({ t: 'phone_app', app: r.value });
 $('limit').onclick = () => plan.open(send);
 $('claude-model').onchange = ({ target }) => send({ t: 'claude_model', model: target.value });
 function showCreature(where) { $('creature').value = where; orb.use(where === 'off'); orb.leave(false); tellPlace(); }

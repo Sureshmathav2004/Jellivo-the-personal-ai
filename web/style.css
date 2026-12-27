@@ -139,7 +139,8 @@ select + select { margin-top: 8px; }
 .mode { padding: 12px 0; } .mode + .mode { border-top: 1px solid var(--edge); }
 .mode > div { display: flex; justify-content: space-between; align-items: center; } .mode > div .quiet { margin-right: -16px; }
 .mode > input { width: 100%; } .mode label { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--dim); } .mode label input { width: 110px; color: var(--text); } .mode label button { margin-left: auto; color: var(--text); }
-#town-form, #note-form { display: flex; gap: 8px; } #town-form input, #note-form input { flex: 1; }
+#town-form, #note-form, #agent-form { display: flex; gap: 8px; } #town-form input, #note-form input, #agent-form input { flex: 1; }
+#agent-form { margin-top: 12px; } .pick + p + .row { margin-top: 12px; }
 body.phone .laptop-only, body:not(.phone) .phone-only { display: none; }
 body.gemini .for-claude, body:not(.gemini) .for-gemini { display: none; }
 

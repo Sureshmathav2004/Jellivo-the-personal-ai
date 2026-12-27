@@ -10,14 +10,16 @@ It runs on your own laptop. The thinking is done by the AI you choose, and anyth
 
 ## Which AI can I use?
 
-| AI | How it works with Nova | What you need |
+**To talk to Nova**, choose one agent that does what you say:
+
+| Agent | What it can do | What you need |
 |---|---|---|
 | **Claude** (the default) | The full assistant: voice, screen, big jobs, memory | [Claude Code](https://claude.com/claude-code), signed in with your Claude plan. No API key |
-| **Gemini** | Voice, screen and longer jobs. Switch to it in Settings | A free key from [Google AI Studio](https://aistudio.google.com/apikey) |
-| **ChatGPT** | You type in ChatGPT's desktop app or Codex, and it uses Nova's hands | [Connect it](#connect-chatgpt-or-any-other-ai) once |
-| **Any other AI that speaks MCP** (Gemini CLI, Claude Code, editors and agents) | The same as ChatGPT | [Connect it](#connect-chatgpt-or-any-other-ai) once |
+| **Codex** | The same | [Codex CLI](https://developers.openai.com/codex/cli) or the ChatGPT extension for VS Code, signed in with your ChatGPT plan |
+| **Gemini** | Voice, screen and longer jobs | A free key from [Google AI Studio](https://aistudio.google.com/apikey) |
+| **Another agent** | The same as Claude, if it speaks the [Agent Client Protocol](https://agentclientprotocol.com). Tried with [OpenCode](https://opencode.ai) and Gemini CLI | The command that starts it, such as `opencode acp` or `gemini --acp` |
 
-With ChatGPT and other AIs you chat in their own app, and Nova is their eyes, mouse and keyboard. Nova's own voice conversation needs Claude or Gemini.
+**To type in your AI's own app instead**, connect it once: [ChatGPT, Claude Code, Gemini CLI or any other AI that speaks MCP](#connect-chatgpt-or-any-other-ai). It then uses Nova as its eyes, mouse and keyboard.
 
 ## Install
 
@@ -38,14 +40,32 @@ Paste this into Claude Code, Codex, Cursor or another AI that can run commands o
 ```text
 Clone https://github.com/Sureshmathav2004/Nova-the-personal-ai and read its README.md.
 Check that I have Windows 11, Google Chrome and uv, and install what is missing.
-Run "uv sync --no-dev" in the folder, then tell me how to start Nova and connect you to it.
+Run "uv sync --no-dev" in the folder. Then follow .agents/skills/nova-voice-control/SKILL.md
+to set up my phone and my agent, and tell me how to start Nova.
 ```
+
+## Choose your phone app and your agent
+
+You talk to Nova through one phone app, iPhone or Android, and one agent does what you say. A new choice replaces the old one, and Nova keeps both for next time. There are three ways to choose:
+
+- **In Nova's Settings:** the agent under "Who thinks and acts", the app under "Phone".
+- **Let an AI ask you:** open this folder in Claude Code, Codex, Gemini CLI or another agent and say *"Set up voice control of Nova"*. They follow the skill [nova-voice-control](.agents/skills/nova-voice-control/SKILL.md).
+- **In a terminal in this folder:**
+
+  ```
+  uv run --no-dev python -m assistant.choose --phone android --agent codex
+  uv run --no-dev python -m assistant.choose --agent other --command "opencode acp"
+  ```
+
+  Without anything behind it, the command tells you what is chosen and what is still missing.
+
+A phone of the other kind still shows the screen and takes what you type. Codex gets only Nova's tools and web search. **Another agent keeps its own tools too**, such as a shell. Nova turns down whatever it asks permission for besides Nova's tools, but some agents don't ask: OpenCode runs commands without asking unless you change its settings.
 
 ## Connect ChatGPT or any other AI
 
 Nova offers its tools through [MCP](https://modelcontextprotocol.io), the common way for AIs to use other programs. This is off until you turn it on.
 
-1. Start Nova and leave it on Claude in Settings (the default). Claude itself needn't be installed for this.
+1. Start Nova. In Settings, any agent but Gemini has to be chosen. Leave it on Claude if you have none: it needn't be installed for this.
 2. Double-click **`Connect another AI.cmd`**. It makes a secret key and prints the exact settings to paste for ChatGPT, Gemini CLI, Claude Code and others.
 3. Restart that AI and try: *"Use nova to open Notepad and type hello."*
 
@@ -93,7 +113,7 @@ More that is good to know:
 You see the laptop's screen on your iPhone or Android phone, tap on it to click, and talk to Nova from anywhere.
 
 1. Install Tailscale on the phone ([iPhone](https://apps.apple.com/app/tailscale/id1470499037), [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn)) and sign in.
-2. On the laptop, double-click **`Connect iPhone.cmd`** (it is the same for Android) and sign in to the same account.
+2. On the laptop, double-click **`Connect phone.cmd`** and sign in to the same account.
 3. In Nova's Settings, choose **Show pairing code**. It is a secret: whoever scans it can use your laptop.
 
 Then, on an **iPhone**: scan the code with the camera. In Safari, tap **Share > Add to Home Screen** to open it like an app.
@@ -117,7 +137,7 @@ Nova can use your mouse, keyboard and files, so please read this part.
 
 - **It asks first.** Buttons such as Send, Buy and Delete, every command, and anything typed into a terminal wait for your **Allow**. It doesn't type into password fields.
 - **It isn't perfect.** An AI can misread the screen, and a web page can contain text that tries to mislead it. Watch it at first, and close private things before you use it.
-- **What leaves your laptop.** Your words and pictures of the screen go to the AI that you use (Anthropic, Google, OpenAI or another). With Claude, Chrome's speech recognition sends the sound of your voice to Google. You can turn off "Sees screen".
+- **What leaves your laptop.** Your words and pictures of the screen go to the AI that you use (Anthropic, Google, OpenAI or another). With every agent but Gemini, Chrome's speech recognition sends the sound of your voice to Google. You can turn off "Sees screen".
 - **What stays.** Memories, history, settings and voice numbers are in the `data` folder on your laptop. History is deleted after 90 days. `data` is in `.gitignore`: never publish it.
 - **Who can connect.** Nova listens only on your own laptop. Another AI needs the key from `Connect another AI.cmd`. Treat that key like a password.
 
@@ -131,8 +151,10 @@ Nova can use your mouse, keyboard and files, so please read this part.
                                          │
           ┌──────────────────────────────┼─────────────────────────┐
           v                              v                         v
- plain commands (instant.py)   Claude (mind.py) or         ChatGPT and other AIs
- done at once, without an AI   Gemini (brain.py)           over MCP (/mcp)
+ plain commands (instant.py)   the agent you chose:        AIs in their own app,
+ done at once, without an AI   Claude, Codex, another      such as ChatGPT,
+          │                    (mind.py), or Gemini        over MCP (/mcp)
+          │                    (brain.py)                          │
           └──────────────────────────────┼─────────────────────────┘
                                          v
                       tools.py: the tools, Allow and undo
@@ -142,11 +164,12 @@ Nova can use your mouse, keyboard and files, so please read this part.
 
 | Where | What |
 |---|---|
-| `assistant/` | The program, in Python. Start with `tools.py` for what Nova can do and `mind.py` for how Claude is used |
+| `assistant/` | The program, in Python. Start with `tools.py` for what Nova can do and `mind.py` for how the agent is used. `claude.py` and `agent.py` talk to the agents themselves |
 | `web/` | Nova's window and the page for phones: plain HTML, CSS and JavaScript, no build step |
 | `ios/` | The optional iPhone app, in Swift |
 | `android/` | The Android app, in Kotlin. It shows the page from `web/`, and adds pairing and voice behind the lock screen. `./gradlew assembleDebug` builds it |
-| `tests/` | `uv run python -m pytest`. Checks what other AIs may do, without touching your screen |
+| `.agents/skills/`, `.claude/skills/` | The skill nova-voice-control, the same in both places, because agents look in different ones |
+| `tests/` | `uv run python -m pytest`. Checks the choices and what other AIs may do, without touching your screen |
 
 **Adding a tool:** describe it in `DECLARATIONS` in `assistant/tools.py` and write a method called `do_<name>`. To offer it to other AIs too, add its name to `LENT` in `assistant/mind.py`.
 
@@ -158,6 +181,8 @@ Nova can use your mouse, keyboard and files, so please read this part.
 |---|---|
 | Nothing happens after `Start.cmd` | Look at the end of `data/log.txt` |
 | "Claude Code isn't signed in" | Open a terminal, type `claude`, and sign in |
+| "Codex isn't signed in" | Open a terminal, type `codex login`, and sign in. With only the VS Code extension, sign in there |
+| "You have chosen to talk through the … app" | Choose the other app in Nova's Settings, under Phone |
 | It doesn't wake up at "Hey Nova" | Settings > "Teach me how you say it" |
 | The shortcut is taken by another app | Put for example `"hotkey": "<ctrl>+<alt>+n"` in `data/settings.json` and start Nova again |
 | Another AI gets "403 Forbidden" | Run `Connect another AI.cmd` again and compare the key |

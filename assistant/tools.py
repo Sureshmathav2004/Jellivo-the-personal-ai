@@ -974,7 +974,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
 
     async def do_dictation(self, on: bool) -> dict:
         if not self.dictate:
-            raise RuntimeError("dictation only works with Claude. That can be changed in Settings")
+            raise RuntimeError("dictation doesn't work with Gemini. That can be changed in Settings")
         if not on:
             self.dictate(False)
             return {"result": "Dictation is off."}
@@ -987,7 +987,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
 
     async def do_watch_me(self, name: str = "") -> dict:
         if not self.teach:
-            raise RuntimeError("this only works with Claude. That can be changed in Settings")
+            raise RuntimeError("this doesn't work with Gemini. That can be changed in Settings")
         self.teach(name)
         return {"result": "I’m watching. Do it as usual, and say “done” when you’ve finished."}
 

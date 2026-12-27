@@ -11,7 +11,7 @@ import time
 
 from PIL import Image
 
-from . import bigjob, claude, dictation, forms, heed, lesson, workload
+from . import agent, bigjob, claude, dictation, forms, heed, lesson, workload
 from .behind import QUIETLY
 from .bigjob import BigJob
 from .limits import Limits
@@ -151,7 +151,7 @@ def until(text: str) -> str:
     """When the limit ends, from what Claude Code says: "resets 9pm (Europe/London)" or "reached|1766700000"."""
     if stamp := re.search(r"\|(\d{10})\b", text):
         return f" until {datetime.datetime.fromtimestamp(int(stamp[1])):%H:%M}"
-    when = re.search(r"resets?(?: at)? ([^·|.(\n]+)", text, re.I)
+    when = re.search(r"(?:resets?(?: at)?|try again at) ([^·|.(\n]+)", text, re.I)
     return f" until {when[1].strip()}" if when else ""
 
 
@@ -200,8 +200,14 @@ class ClaudeBrain(Brain):
         for tool in offered:
             tool["inputSchema"]["properties"].update(CLOSE_UP.get(tool["name"], {}))
         self.lent, self.lending = [t for t in offered if t["name"] in LENT], 0  # and how many of their steps are being done now
-        offered += [workload.HAND_OVER, bigjob.AGREE, bigjob.STEP, LEFT]
+        offered += [bigjob.AGREE, bigjob.STEP]
         self.limits = Limits(self.config.data, self.notify)
+        self.mind = self.config["mind"]
+        self.who = agent.WHO[self.mind]
+        if self.mind == "claude":
+            offered += [workload.HAND_OVER, LEFT]
+        else:
+            self.limits.known = {}  # that is about the Claude plan
         self.jobs = BigJob(self.config.data, self.notify)
         self.jobs.warning = self.limits.warning
         self.job_over = None  # who else has to know when a big job took long
@@ -210,7 +216,9 @@ class ClaudeBrain(Brain):
         self._harder = False  # this request goes on with the stronger Claude
         self._failed = 0  # how many of its steps went wrong
         self._thought = 0.0  # when the stronger one has last done something
-        self.claude = claude.Conversation(offered, self._step, self._write, self._progress, self._draft)
+        self.claude = {"codex": agent.Codex, "other": agent.Other}.get(self.mind, claude.Conversation)(offered, self._step, self._write, self._progress, self._draft)
+        if self.mind == "other":
+            self.claude.command = agent.split(self.config["agent_command"])
         self.claude.on_limits, self.claude.on_usage, self.tools.how_much_is_left = self.limits.heard, self.limits.answered, self._whats_left
         self.tools.take_picture = self._see
         self.instant = Instant(self.tools, self.config["name"])
@@ -463,6 +471,8 @@ class ClaudeBrain(Brain):
                 print("ways: not learned yet,", tools.ways.trouble)
 
     async def _whats_left(self) -> str:
+        if self.mind != "claude":
+            return f"I only know that for Claude, and now {self.who} does the work."
         await self.claude.usage()  # what Claude said last may be old
         return self.limits.said()
 
@@ -623,7 +633,9 @@ class ClaudeBrain(Brain):
 
     # ---- Claude --------------------------------------------------------------
     def _which(self, text: str = "", hard: bool = False) -> str:
-        """The model for this request."""
+        """The model for this request. Other agents use the one that you have set there."""
+        if self.mind != "claude":
+            return ""
         if self.config["claude_model"] != workload.AUTO:
             return self.config["claude_model"]
         if not text or self.limits.nearly_used():
@@ -927,7 +939,7 @@ class ClaudeBrain(Brain):
         except Exception as error:
             print("dictation:", type(error).__name__, error)
             if not self._plainly and not (guess and guess.wrong):
-                self.notify({"t": "error", "text": "Claude can’t tidy up the text now, so I write it as I hear it. Say “comma”, “full stop” and “new line” yourself."})
+                self.notify({"t": "error", "text": f"{agent.name(self.mind)} can’t tidy up the text now, so I write it as I hear it. Say “comma”, “full stop” and “new line” yourself."})
                 self._plainly = True
         finally:
             self._writing_down, self._piece = False, ""
@@ -976,13 +988,14 @@ class ClaudeBrain(Brain):
         if self.tools.halted:
             return
         text = str(error) or type(error).__name__
-        if "login" in text.lower() or "authenticat" in text.lower():
-            text = "Claude Code isn’t signed in on the laptop. Open a terminal there, type claude, and sign in with your Claude account."
+        if re.search("login|log in|authenticat|unauthorized", text, re.I):
+            text = agent.SIGN_IN[self.mind]
         elif "limit" in text.lower():
-            self.limits.refused(text, self.jobs.now.goal if job else "")
-            text = f"Your Claude limit is full{until(text)}. {STILL_WORKS}" + " I’ll tell you when it’s back." * bool(self.limits.waits)
+            if self.mind == "claude":
+                self.limits.refused(text, self.jobs.now.goal if job else "")
+            text = f"Your limit with {self.who} is full{until(text)}. {STILL_WORKS}" + " I’ll tell you when it’s back." * bool(self.limits.waits)
         elif PASSING.search(text):
-            text = f"I can’t reach Claude. Either the internet is gone, or Claude has a problem. {STILL_WORKS}"
+            text = f"I can’t reach {self.who}. Either the internet is gone, or {self.who} has a problem. {STILL_WORKS}"
         if job:
             text = f"{text[:300].rstrip(' .')}. The job isn’t lost. Say “go on with the job”, and I’ll do the rest."
         self.notify({"t": "error", "text": text[:420]})

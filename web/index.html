@@ -76,9 +76,12 @@
     <h3>Who thinks and acts</h3>
     <div class="pick">
       <label><input type="radio" name="mind" value="claude"><span>Claude</span></label>
+      <label><input type="radio" name="mind" value="codex"><span>Codex</span></label>
       <label><input type="radio" name="mind" value="gemini"><span>Gemini</span></label>
+      <label><input type="radio" name="mind" value="other"><span>Another</span></label>
     </div>
-    <p id="mind-note"></p>
+    <form id="agent-form" hidden><input id="agent-command" autocomplete="off" spellcheck="false" placeholder="opencode acp" aria-label="Command that starts your agent"><button>Use it</button></form>
+    <p id="mind-note" role="status"></p>
   </section>
   <section class="laptop-only for-gemini">
     <h3>Google key</h3>
@@ -86,7 +89,7 @@
     <form id="key-form"><input id="key" type="password" autocomplete="off" placeholder="Paste your key" aria-label="Google key"><button>Save</button></form>
     <p id="key-note"></p>
   </section>
-  <section class="laptop-only for-claude">
+  <section class="laptop-only" id="claude-part">
     <h3>Claude</h3>
     <select id="claude-model" aria-label="Claude model">
       <option value="auto">Automatic: Haiku, and Sonnet when a task needs it</option>
@@ -164,6 +167,11 @@
   </section>
   <section class="laptop-only">
     <h3>Phone</h3>
+    <div class="pick" role="radiogroup" aria-label="The phone app that you talk to me through">
+      <label><input type="radio" name="phone-app" value="iphone"><span>iPhone app</span></label>
+      <label><input type="radio" name="phone-app" value="android"><span>Android app</span></label>
+    </div>
+    <p>You talk to me through the one you choose. A phone of the other kind still shows the screen and takes what you type.</p>
     <div class="row"><button id="pair" class="strong">Show pairing code</button><button id="unpair">Disconnect every phone</button></div>
     <div id="qr"></div>
   </section>
@@ -177,7 +185,7 @@
 <dialog id="about">
   <form method="dialog"><h2>About you</h2><button>Done</button></form>
   <section>
-    <p>What I know about you and how you work, so that I follow you better each time. It is kept on your laptop, and goes to Claude together with what you ask. I never save passwords or bank details.</p>
+    <p>What I know about you and how you work, so that I follow you better each time. It is kept on your laptop, and goes to the agent you have chosen, together with what you ask. I never save passwords or bank details.</p>
     <label class="switch"><span>Learn by myself, from what you ask and how you correct me</span><input type="checkbox" id="learn" role="switch"></label>
   </section>
   <div id="known"></div>

@@ -36,7 +36,7 @@ def connect(port: int, turn_on: Callable[[str], None]) -> str:
     """The laptop's address for your own devices. The first time, Tailscale wants you to turn on HTTPS on its page: turn_on gets the link,
     and this waits until you have done it. Only devices signed in to your Tailscale account can open the address. It is not on the internet."""
     if not (tailscale := program()):
-        raise NotYet("Tailscale isn’t on this laptop yet. Double-click “Connect iPhone” in the project folder.")
+        raise NotYet("Tailscale isn’t on this laptop yet. Double-click “Connect phone” in the project folder.")
     state = status(tailscale)
     if state.get("BackendState") != "Running":
         raise NotYet("Tailscale is off or signed out on this laptop. Click its icon beside the clock and sign in, then try again.")

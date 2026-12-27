@@ -20,7 +20,7 @@ export function start(send, microphone) {
   };
 }
 export function stop() { if ($('lesson').hidden) return; mic(false); show(); }
-export function welcome(m) { here = m.role === 'phone' ? 'iPhone' : 'laptop'; know(m.my_voice); }
+export function welcome(m) { here = m.role !== 'phone' ? 'laptop' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'iPhone'; know(m.my_voice); }
 export function know(m) { state = m; show(); }
 export const only = () => state.on;
 
