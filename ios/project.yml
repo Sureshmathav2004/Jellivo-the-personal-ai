@@ -1,0 +1,23 @@
+name: PersonalAI
+options:
+  bundleIdPrefix: com.personalai
+  deploymentTarget: { iOS: "18.0" }
+settings:
+  SWIFT_VERSION: "6.0"
+  TARGETED_DEVICE_FAMILY: "1"
+  MARKETING_VERSION: "0.1"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  PersonalAI:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Personal AI
+        UILaunchScreen: { UIColorName: "" }
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSMicrophoneUsageDescription: So you can talk to your laptop.
+        NSCameraUsageDescription: To scan the pairing code on your laptop.

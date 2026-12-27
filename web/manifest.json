@@ -1,0 +1,5 @@
+{
+  "id": "/", "name": "Personal AI", "short_name": "Personal AI", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#07070d", "theme_color": "#07070d",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}

@@ -1,2 +1,163 @@
-# Nova-the-personal-ai
-Nova, a personal AI assistant for Windows. Control your laptop by voice: open apps, click, type, dictate, set reminders and do whole tasks. Works with Claude, wakes on "Hey Nova", and connects to an iPhone.
+# Nova: a personal AI that uses your Windows laptop for you
+
+Talk to your laptop and it does the work. Nova hears you, sees the screen, and clicks and types in your real apps:
+
+> "Hey Nova, find my CV and move it to a new folder called Jobs."
+> "Tell Anna on WhatsApp that I'm ten minutes late."
+> "Compare the first three electric cars you find and write a Word report about them."
+
+It runs on your own laptop. The thinking is done by the AI you choose, and anything risky waits until you press **Allow**.
+
+## Which AI can I use?
+
+| AI | How it works with Nova | What you need |
+|---|---|---|
+| **Claude** (the default) | The full assistant: voice, screen, big jobs, memory | [Claude Code](https://claude.com/claude-code), signed in with your Claude plan. No API key |
+| **Gemini** | Voice, screen and longer jobs. Switch to it in Settings | A free key from [Google AI Studio](https://aistudio.google.com/apikey) |
+| **ChatGPT** | You type in ChatGPT's desktop app or Codex, and it uses Nova's hands | [Connect it](#connect-chatgpt-or-any-other-ai) once |
+| **Any other AI that speaks MCP** (Gemini CLI, Claude Code, editors and agents) | The same as ChatGPT | [Connect it](#connect-chatgpt-or-any-other-ai) once |
+
+With ChatGPT and other AIs you chat in their own app, and Nova is their eyes, mouse and keyboard. Nova's own voice conversation needs Claude or Gemini.
+
+## Install
+
+You need Windows 11, [Google Chrome](https://www.google.com/chrome/) and a microphone. Chrome turns your speech into text. Windows 10 may work, but hasn't been tried.
+
+1. Get the code: **Code > Download ZIP** on this page and unzip it, or
+   `git clone https://github.com/Sureshmathav2004/Nova-the-personal-ai.git`
+2. Double-click **`Setup.cmd`** once. It installs [uv](https://docs.astral.sh/uv/) if it is missing, and then Python and the packages into this folder.
+3. Double-click **`Start.cmd`**. A small window opens. If something is missing, its Settings say what to do.
+4. Say **"Hey Nova"**, click the jellyfish above the clock, or press **Ctrl + Shift + Space**, and talk.
+
+**To stop it at any moment, press Esc twice**, press Stop, or say "stop". Moving the mouse while Nova is using it stops it too.
+
+### Or let your AI install it
+
+Paste this into Claude Code, Codex, Cursor or another AI that can run commands on your PC:
+
+```text
+Clone https://github.com/Sureshmathav2004/Nova-the-personal-ai and read its README.md.
+Check that I have Windows 11, Google Chrome and uv, and install what is missing.
+Run "uv sync --no-dev" in the folder, then tell me how to start Nova and connect you to it.
+```
+
+## Connect ChatGPT or any other AI
+
+Nova offers its tools through [MCP](https://modelcontextprotocol.io), the common way for AIs to use other programs. This is off until you turn it on.
+
+1. Start Nova and leave it on Claude in Settings (the default). Claude itself needn't be installed for this.
+2. Double-click **`Connect another AI.cmd`**. It makes a secret key and prints the exact settings to paste for ChatGPT, Gemini CLI, Claude Code and others.
+3. Restart that AI and try: *"Use nova to open Notepad and type hello."*
+
+For ChatGPT, the settings go into `%USERPROFILE%\.codex\config.toml`, which the ChatGPT desktop app, Codex CLI and the Codex editor extension share:
+
+```toml
+[mcp_servers.nova]
+url = "http://127.0.0.1:8787/mcp"
+http_headers = { "Authorization" = "Bearer YOUR-KEY" }
+tool_timeout_sec = 150
+```
+
+ChatGPT in the browser can't do this, because it can't reach programs on your laptop.
+
+**What a connected AI can do:** see the screen, click, type, scroll, open apps, pages and files, find, read and arrange files, write Word documents, change the volume, and undo.
+
+**What it can't do:** read what Nova remembers about you, run commands through Nova, or send your WhatsApp messages through Nova's own message tool. Sending, buying and deleting still wait for your **Allow**. After you stop it, nothing goes on until you talk to Nova again.
+
+To cut off every connected AI, run `"Connect another AI.cmd" --off` in a terminal in this folder.
+
+## What you can say
+
+| | For example |
+|---|---|
+| **Everyday commands**, done at once without using your AI plan | "scroll down", "next tab", "open Spotify", "volume 40", "click Sign in", "show numbers", then "click 12" |
+| **Anything on the screen** | "fill in this form with my details", "sort this list by price" |
+| **WhatsApp** | "what's new in WhatsApp?", "tell Ben yes, that works". It shows you the message, and sends it when you say "send it" |
+| **Files** | "find my CV", "zip these", "rename it". Nothing is ever overwritten |
+| **Big jobs** | "research this, compare three of them and write a report in Word". It shows its plan and asks before it starts |
+| **Dictation** | "start dictation", then talk. It writes in any app, with commas and without the "um" |
+| **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this" |
+| **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished" |
+| **Routines** | "watch me", do a job once, say "done", and Nova can repeat it |
+| **Drawing and games** | "draw this picture in Paint", "play the dino game", "solve this sudoku" |
+| **Taking it back** | "undo that", "that was wrong" |
+
+More that is good to know:
+
+- **It learns.** When you ask for the same thing again and it took the same steps, Nova later does it at once, without the AI. You can see and delete all it has learned under the person button.
+- **Only your voice.** In Settings you can teach Nova your voice, so that it leaves out other people and the television. This is a convenience, not a lock.
+- **In the background.** In many apps, Nova works behind your window, so you can go on with something else.
+
+## Use it from your iPhone
+
+You see the laptop's screen on the phone and talk to Nova from anywhere.
+
+1. Install [Tailscale](https://apps.apple.com/app/tailscale/id1470499037) on the iPhone and sign in.
+2. On the laptop, double-click **`Connect iPhone.cmd`** and sign in to the same account.
+3. In Nova's Settings, choose **Show pairing code** and scan it with the iPhone's camera.
+4. In Safari, tap **Share > Add to Home Screen** to open it like an app.
+
+The connection stays inside your own Tailscale network. The laptop has to be on, awake and unlocked.
+
+The `ios` folder also holds a small native app, which adds voice while the phone is locked, Siri and the Action button. To build it, fork this repository, run **Actions > iPhone app**, and
+download `PersonalAI`. It is unsigned, so you install it with your own Apple ID, for example with [Sideloadly](https://sideloadly.io).
+
+## Safety and privacy
+
+Nova can use your mouse, keyboard and files, so please read this part.
+
+- **It asks first.** Buttons such as Send, Buy and Delete, every command, and anything typed into a terminal wait for your **Allow**. It doesn't type into password fields.
+- **It isn't perfect.** An AI can misread the screen, and a web page can contain text that tries to mislead it. Watch it at first, and close private things before you use it.
+- **What leaves your laptop.** Your words and pictures of the screen go to the AI that you use (Anthropic, Google, OpenAI or another). With Claude, Chrome's speech recognition sends the sound of your voice to Google. You can turn off "Sees screen".
+- **What stays.** Memories, history, settings and voice numbers are in the `data` folder on your laptop. History is deleted after 90 days. `data` is in `.gitignore`: never publish it.
+- **Who can connect.** Nova listens only on your own laptop. Another AI needs the key from `Connect another AI.cmd`. Treat that key like a password.
+
+## How it is built
+
+```text
+ your voice ──> Chrome (speech to text) ─┐
+ your iPhone ──> Tailscale ──────────────┤
+                                         v
+                      Nova's local server (server.py)
+                                         │
+          ┌──────────────────────────────┼─────────────────────────┐
+          v                              v                         v
+ plain commands (instant.py)   Claude (mind.py) or         ChatGPT and other AIs
+ done at once, without an AI   Gemini (brain.py)           over MCP (/mcp)
+          └──────────────────────────────┼─────────────────────────┘
+                                         v
+                      tools.py: the tools, Allow and undo
+                                         v
+                      desktop.py: screen, mouse, keyboard
+```
+
+| Where | What |
+|---|---|
+| `assistant/` | The program, in Python. Start with `tools.py` for what Nova can do and `mind.py` for how Claude is used |
+| `web/` | Nova's window and the iPhone page: plain HTML, CSS and JavaScript, no build step |
+| `ios/` | The optional iPhone app, in Swift |
+| `tests/` | `uv run python -m pytest`. Checks what other AIs may do, without touching your screen |
+
+**Adding a tool:** describe it in `DECLARATIONS` in `assistant/tools.py` and write a method called `do_<name>`. To offer it to other AIs too, add its name to `LENT` in `assistant/mind.py`.
+
+**Settings** are in `data/settings.json`. The defaults and what each one means are in `assistant/config.py`, for example the name, the shortcut and the models.
+
+## If something doesn't work
+
+| Problem | Try |
+|---|---|
+| Nothing happens after `Start.cmd` | Look at the end of `data/log.txt` |
+| "Claude Code isn't signed in" | Open a terminal, type `claude`, and sign in |
+| It doesn't wake up at "Hey Nova" | Settings > "Teach me how you say it" |
+| The shortcut is taken by another app | Put for example `"hotkey": "<ctrl>+<alt>+n"` in `data/settings.json` and start Nova again |
+| Another AI gets "403 Forbidden" | Run `Connect another AI.cmd` again and compare the key |
+| Another AI is told "the user pressed stop" | Click the jellyfish or type something to Nova, then try again |
+
+## License
+
+[Apache 2.0](LICENSE): use it, change it and share it, and keep the license with it. The speech models and the font come from other projects, listed in [licenses](licenses/README.md).
+
+Ideas came from reading [OpenUltron](https://github.com/codeWithNitish01/OpenUltron), [OpenJarvis](https://github.com/open-jarvis/OpenJarvis),
+[Freefall](https://github.com/walidboulanouar/freefall) and OpenSky ([1](https://github.com/saadkamal/opensky), [2](https://github.com/Abhishek764/opensky)). No code was copied.
+
+Nova is an independent project. It isn't made or endorsed by Anthropic, OpenAI or Google.

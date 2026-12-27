@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Personal AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#07070d">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css?15">
+<title>Personal AI</title>
+</head>
+<body class="fresh">
+<svg hidden>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2.2"/></symbol>
+  <symbol id="i-you" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.6 20c.7-3.9 3.7-6 7.4-6s6.7 2.1 7.4 6"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12.5" rx="3"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14.6h8"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.8"/><path class="slash" d="M4 20 20 4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+<header>
+  <p id="state"><i></i><span id="status" role="status">Connecting…</span></p>
+  <nav>
+    <button id="limit" class="for-claude" hidden><b></b></button>
+    <button id="eyes" aria-pressed="true" aria-label="Sees screen" title="Sees screen"><svg aria-hidden="true"><use href="#i-eye"/></svg><span>Sees screen</span></button>
+    <button id="open-about" aria-label="About you" title="About you"><svg aria-hidden="true"><use href="#i-you"/></svg></button>
+    <button id="open-log" aria-label="Reminders and history" title="Reminders and history"><svg aria-hidden="true"><use href="#i-clock"/></svg></button>
+    <button id="open-settings" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
+  </nav>
+</header>
+
+<main>
+  <section id="screen" hidden aria-label="Laptop screen">
+    <div id="stage"><canvas id="view"></canvas><i id="pointer"></i><p id="screen-note" hidden></p></div>
+    <div id="keys">
+      <button id="fill">Zoom in</button>
+      <button data-key="esc">Esc</button><button data-key="tab">Tab</button>
+      <button data-key="alt+tab">Switch app</button><button data-key="win">Start</button>
+      <button data-key="ctrl+c">Copy</button><button data-key="ctrl+v">Paste</button>
+      <button data-key="backspace">⌫</button><button data-key="enter">Enter</button>
+      <button id="right-click" aria-pressed="false">Right-click</button>
+    </div>
+  </section>
+  <section id="hello">
+    <h1 id="greeting">Hello.</h1>
+    <p id="hint"></p>
+    <div id="ideas"><button>Good morning</button><button>Remind me in 10 minutes to stretch</button><button>Start dictation</button><button>Study mode</button><button>What’s on my screen?</button></div>
+  </section>
+  <section id="talk" aria-live="polite"></section>
+</main>
+
+<div id="doing" class="ask" role="status" hidden></div>
+<div id="job" class="ask" role="status" hidden></div>
+<div id="asks"></div>
+
+<footer>
+  <button id="write" aria-label="Type a request" title="Type a request" aria-expanded="false"><svg aria-hidden="true"><use href="#i-type"/></svg></button>
+  <button id="orb" aria-label="Start talking" aria-pressed="false"><canvas></canvas></button>
+  <button id="stop" type="button" aria-label="Stop" title="Stop"><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
+  <button id="hold" type="button" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Hold</span></button>
+  <form id="say">
+    <input id="text" autocomplete="off" enterkeyhint="send" placeholder="Or type a request" aria-label="Type a request">
+    <button id="send" aria-label="Send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+  </form>
+</footer>
+
+<dialog id="settings">
+  <form method="dialog"><h2>Settings</h2><button>Done</button></form>
+  <section class="laptop-only">
+    <h3>Who thinks and acts</h3>
+    <div class="pick">
+      <label><input type="radio" name="mind" value="claude"><span>Claude</span></label>
+      <label><input type="radio" name="mind" value="gemini"><span>Gemini</span></label>
+    </div>
+    <p id="mind-note"></p>
+  </section>
+  <section class="laptop-only for-gemini">
+    <h3>Google key</h3>
+    <p>Get one from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>. For free use, make it in a project without billing. It stays in Windows Credential Manager on this laptop.</p>
+    <form id="key-form"><input id="key" type="password" autocomplete="off" placeholder="Paste your key" aria-label="Google key"><button>Save</button></form>
+    <p id="key-note"></p>
+  </section>
+  <section class="laptop-only for-claude">
+    <h3>Claude</h3>
+    <select id="claude-model" aria-label="Claude model">
+      <option value="auto">Automatic: Haiku, and Sonnet when a task needs it</option>
+      <option value="haiku">Quick: Haiku, light on your plan’s limits</option>
+      <option value="sonnet">Careful: Sonnet, uses about ten times as much</option>
+    </select>
+  </section>
+  <section class="for-claude" id="left" hidden>
+    <h3>What’s left of your Claude limit</h3>
+    <ul class="list"></ul>
+    <p>It belongs to your Claude plan, so your other Claude apps use it too. With less than 15% left I use the light Claude for everything, and before a big job I tell you if it may run out. Looking at this uses nothing of it.</p>
+  </section>
+  <section class="for-claude" id="own">
+    <h3>Only my voice</h3>
+    <p id="own-note"></p>
+    <div id="lesson" role="status" hidden><small></small><b></b><progress max="1" value="0"></progress><p></p><button type="button" class="quiet">Stop</button></div>
+    <label class="switch" id="only"><span>Listen only to me, and leave out other people, the television and noise</span><input type="checkbox" id="only-me" role="switch"></label>
+    <div class="row"><button id="teach-voice" class="strong">Teach Nova my voice</button><button id="forget-voice" class="quiet">Delete my voice</button></div>
+  </section>
+  <section class="laptop-only" id="hey-part" hidden>
+    <h3>Say “Hey Nova”</h3>
+    <label class="switch"><span>Begin to listen when I say your name, without a click</span><input type="checkbox" id="hey" role="switch"></label>
+    <p id="hey-note" role="status"></p>
+    <div class="row"><button id="teach-name" type="button"></button></div>
+  </section>
+  <section class="laptop-only">
+    <h3>Mouse</h3>
+    <label class="switch"><span>Click with a pointer of its own, and leave mine alone wherever an app allows it</span><input type="checkbox" id="own-pointer" role="switch"></label>
+  </section>
+  <section class="laptop-only">
+    <h3>Nova’s creature</h3>
+    <select id="creature" aria-label="Nova’s creature">
+      <option value="desktop">On your desktop: it swims to what Nova clicks</option>
+      <option value="window">Only in this window</option>
+      <option value="off">A plain circle instead</option>
+    </select>
+    <p>On your desktop you can use me without this window: click the jellyfish to talk, right-click it for more, or drag it elsewhere.</p>
+  </section>
+  <section class="for-claude">
+    <h3>Voice</h3>
+    <select id="voice" aria-label="Voice"></select>
+    <button id="hear-voice" class="quiet">Let me hear it</button>
+    <button id="sound-check" class="quiet phone-only">Sound check</button>
+    <p id="check-note" class="phone-only" role="status"></p>
+    <select id="language" aria-label="Your English">
+      <option value="en-GB">I speak British English</option>
+      <option value="en-IN">I speak Indian English</option>
+      <option value="en-US">I speak American English</option>
+      <option value="en-AU">I speak Australian English</option>
+    </select>
+  </section>
+  <section class="phone-only">
+    <h3>Reminders on this iPhone</h3>
+    <label class="switch"><span>Show them here, even while I’m closed</span><input type="checkbox" id="push" role="switch"></label>
+    <p id="push-note"></p>
+  </section>
+  <section class="phone-only">
+    <h3>Laptop sound</h3>
+    <label class="switch"><span>Play here what the laptop plays. It pauses while I listen to you, and takes about 3 MB a minute.</span><input type="checkbox" id="laptop-sound" role="switch"></label>
+  </section>
+  <section class="phone-only" id="install">
+    <h3>Open me like an app</h3>
+    <p>In Safari, tap Share, then Add to Home Screen. Leave “Open as Web App” on and tap Add.</p>
+  </section>
+  <section>
+    <h3>Modes</h3>
+    <p>Say the name, such as “study mode”, and I set the volume and open these apps and websites. For a new one, say what it should do: “make a gaming mode that opens Steam”.</p>
+    <div id="routines"></div>
+  </section>
+  <section>
+    <h3>Morning brief</h3>
+    <p>Say “good morning” and I tell you the weather, your reminders, today’s appointments and the mails that need you. I read those on your own calendar and mail pages in the laptop’s browser.</p>
+    <form id="town-form"><input id="town" autocomplete="off" placeholder="Your town, for the weather" aria-label="Your town, for the weather"><button>Save</button></form>
+    <p id="town-note"></p>
+  </section>
+  <section class="laptop-only">
+    <h3>iPhone</h3>
+    <div class="row"><button id="pair" class="strong">Show pairing code</button><button id="unpair">Disconnect every phone</button></div>
+    <div id="qr"></div>
+  </section>
+  <section class="laptop-only">
+    <h3>On and off</h3>
+    <label class="switch" id="starts"><span>Start with Windows, so that your iPhone can reach me whenever this laptop is on and unlocked</span><input type="checkbox" id="autostart" role="switch"></label>
+    <p>I keep running when you close this window. To turn me off completely, quit.</p>
+    <div class="row"><button id="quit">Quit</button></div>
+  </section>
+</dialog>
+<dialog id="about">
+  <form method="dialog"><h2>About you</h2><button>Done</button></form>
+  <section>
+    <p>What I know about you and how you work, so that I follow you better each time. It is kept on your laptop, and goes to Claude together with what you ask. I never save passwords or bank details.</p>
+    <label class="switch"><span>Learn by myself, from what you ask and how you correct me</span><input type="checkbox" id="learn" role="switch"></label>
+  </section>
+  <div id="known"></div>
+  <section>
+    <h3>Tell me something</h3>
+    <form id="note-form"><input id="note" autocomplete="off" placeholder="My project is the folder…" aria-label="Something about you"><button>Save</button></form>
+    <p id="note-note" role="status"></p>
+  </section>
+  <section id="in-habits">
+    <h3>What I open for you most</h3>
+    <ul id="habits" class="list"></ul>
+  </section>
+  <section id="in-ways">
+    <h3>What I do for you without thinking</h3>
+    <p>You have asked for this more than once, and it went the same way. Forget one if I should think about it again.</p>
+    <ul id="ways" class="list"></ul>
+  </section>
+  <button class="wipe" data-wipe="forget_me">Forget everything about me</button>
+</dialog>
+<dialog id="log">
+  <form method="dialog"><h2>Reminders and history</h2><button>Done</button></form>
+  <div class="pick" id="which">
+    <label><input type="radio" name="which" value="reminders" checked><span>Reminders</span></label>
+    <label><input type="radio" name="which" value="history"><span>History</span></label>
+    <label><input type="radio" name="which" value="wrong"><span>Fix list</span></label>
+  </div>
+  <section id="in-reminders">
+    <ul id="reminders" class="list"></ul>
+    <div id="in-watches"><h3>I’m keeping an eye on</h3><ul id="watches" class="list"></ul></div>
+    <p>They ring if the laptop is on and awake, also when it is locked. If it is asleep, they come when it wakes. While it is plugged in, it stays awake for a reminder in the next 12 hours, unless you close the lid.</p>
+    <label class="switch"><span>The laptop reads them out</span><input type="checkbox" id="read-reminders" role="switch"></label>
+  </section>
+  <section id="in-history" hidden>
+    <p>What you asked and what I did, for the last 90 days. It stays on the laptop.</p>
+    <ul id="history" class="list"></ul>
+    <button class="wipe" data-wipe="forget_history">Delete the whole history</button>
+  </section>
+  <section id="in-wrong" hidden>
+    <p>When I get something wrong, say “that was wrong”, and then what you meant. Copy the list into your Claude project to have the mistakes fixed. It stays on the laptop until then.</p>
+    <button id="copy" class="strong">Copy the list</button>
+    <ul id="wrong" class="list"></ul>
+    <button class="wipe" data-wipe="forget_wrong">Delete the whole list</button>
+  </section>
+</dialog>
+<script type="module" src="app.js?18"></script>
+</body>
+</html>

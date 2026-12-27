@@ -1,0 +1,29 @@
+name: iPhone app
+on:
+  workflow_dispatch:
+  push:
+    paths: ["ios/**", ".github/workflows/iphone.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ios
+      # Unsigned on purpose: your own Apple ID signs it when you install it from Windows.
+      - run: >
+          xcodebuild build -project ios/PersonalAI.xcodeproj -scheme PersonalAI -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build
+          CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=""
+      - run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PersonalAI.app Payload/
+          zip -qry PersonalAI.ipa Payload
+      - uses: actions/upload-artifact@v5
+        with:
+          name: PersonalAI
+          path: PersonalAI.ipa
