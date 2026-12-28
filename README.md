@@ -110,7 +110,8 @@ More that is good to know:
 - **Only your voice.** In Settings you can teach Jellivo your voice, so that it leaves out other people and the television. This is a convenience, not a lock.
 - **It works in fewer steps.** Where the AI is sure of the way, it sends all the steps at once. Jellivo waits for each page by itself, leaves out what isn't needed, such as a cookie notice that didn't come up, and checks at the end that it worked. A short new request still takes about five seconds, because most of that is the AI thinking.
 - **It copes with words heard wrong.** "Open the cloud" becomes Claude. If you stop in the middle ("click the …"), it waits for the rest. If it left your own voice out, say "that was me".
-- **It tells you when Claude Code is done** or needs you, while you use another app. For this it reads the session files that Claude Code keeps on your laptop, and changes nothing in them. You can turn it off under the person button.
+- **It stays in your browser.** While Brave is in front, "search YouTube for jazz" happens in Brave. Another browser is used only if you name it.
+- **It shows you when Claude Code is done** or needs you, without a sound, while you use another app. For this it reads the session files that Claude Code keeps on your laptop, and changes nothing in them. You can turn it off under the person button.
 - **In the background.** In many apps, Jellivo works behind your window, so you can go on with something else.
 
 ## Use it from your phone
