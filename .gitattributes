@@ -1,3 +1,5 @@
 *.cmd text eol=crlf
 gradlew text eol=lf
 *.bat text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf

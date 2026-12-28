@@ -21,6 +21,10 @@ try:
     runpy.run_module("assistant", run_name="__main__", alter_sys=True)
 except Exception as error:
     traceback.print_exc()
+    if sys.platform == "darwin":
+        import subprocess
+
+        subprocess.run(["osascript", "-e", "on run argv", "-e", 'display alert "Jellivo stopped" message (item 1 of argv)', "-e", "end run", f"{error}\n\nMore about it is in {log}"])
     if sys.platform == "win32":
         import ctypes
 

@@ -18,6 +18,11 @@ import aiohttp
 import psutil
 from aiohttp import web
 
+if sys.platform == "darwin":  # before anything takes something from the shared code
+    from . import mac
+
+    mac.install()
+
 from .config import Config
 from .desktop import WINDOWS, Desktop
 from .memory import Memory
@@ -252,8 +257,19 @@ async def main() -> None:
     await asyncio.to_thread(close_window, config.data)
 
 
+if sys.platform == "darwin":  # a Mac's own way for some of the above
+    from .mac import start
+
+    WINDOWS, LEAN = False, [option for option in LEAN if "gpu" not in option]
+    OWN_BROWSERS |= {"google chrome", "microsoft edge"}
+    chrome, listen_for_keys = start.chrome, start.listen_for_keys
+
+    def open_window(url: str, data: Path, hidden: bool = False) -> subprocess.Popen | None:
+        return start.open_window(url, data, hidden, own_windows(data), LEAN)
+
+
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        start.run(main) if sys.platform == "darwin" else asyncio.run(main())
     except KeyboardInterrupt:
         pass

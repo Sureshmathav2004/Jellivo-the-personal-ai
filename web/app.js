@@ -316,9 +316,11 @@ async function startTalking() {
     line('note', why); if (aside) send({ t: 'trouble', text: why });
   } finally { starting = false; }
 }
+const system = navigator.platform.startsWith('Mac') ? 'macOS' : 'Windows';  // of the laptop, when this is its window
+if (system === 'macOS') $('starts').firstElementChild.textContent = $('starts').textContent.trim().replace('Windows', 'this Mac');
 function noMicrophone(error) {
   if (error.name === 'NotFoundError') return 'I can’t find a microphone. Plug one in or turn it on, then try again. You can also type to me.';
-  if (error.name === 'NotAllowedError' || error.name === 'NotReadableError') return `${role === 'laptop' ? 'Windows' : 'Your phone'} doesn’t let me use the microphone.${role === 'laptop' ? ' Look in the Windows settings under Privacy & security, Microphone, and close other apps that use it.' : ''} You can also type to me.`;
+  if (error.name === 'NotAllowedError' || error.name === 'NotReadableError') return `${role === 'laptop' ? system : 'Your phone'} doesn’t let me use the microphone.${role === 'laptop' ? ` Look in the ${system} settings under Privacy & security, Microphone, and close other apps that use it.` : ''} You can also type to me.`;
   return `The microphone didn’t start: ${error.message}`;
 }
 function takeSound(wanted) {

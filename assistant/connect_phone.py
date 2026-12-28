@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import webbrowser
 from collections.abc import Callable
@@ -23,6 +24,9 @@ class NotYet(Exception):
 
 
 def program() -> str | None:
+    if sys.platform == "darwin":
+        usual = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+        return shutil.which("tailscale") or (str(usual) if usual.exists() else None)
     usual = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Tailscale/tailscale.exe"  # a program that runs already doesn't notice a new one on the path
     return shutil.which("tailscale") or (str(usual) if usual.exists() else None)
 

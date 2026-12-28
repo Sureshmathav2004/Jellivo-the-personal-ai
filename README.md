@@ -1,4 +1,4 @@
-# Jellivo: a personal AI that uses your Windows laptop for you
+# Jellivo: a personal AI that uses your Windows laptop or Mac for you
 
 Talk to your laptop and it does the work. Jellivo hears you, sees the screen, and clicks and types in your real apps:
 
@@ -23,7 +23,7 @@ It runs on your own laptop. The thinking is done by the AI you choose, and anyth
 
 ## Install
 
-You need Windows 11, [Google Chrome](https://www.google.com/chrome/) and a microphone. Chrome turns your speech into text. Windows 10 may work, but hasn't been tried.
+You need Windows 11 or a Mac, [Google Chrome](https://www.google.com/chrome/) and a microphone. Chrome turns your speech into text. Windows 10 may work, but hasn't been tried. **On a Mac, go to [Install on a Mac](#install-on-a-mac).**
 
 1. Get the code: **Code > Download ZIP** on this page and unzip it, or
    `git clone https://github.com/Sureshmathav2004/Jellivo-the-personal-ai.git`
@@ -33,14 +33,31 @@ You need Windows 11, [Google Chrome](https://www.google.com/chrome/) and a micro
 
 **To stop it at any moment, press Esc twice**, press Stop, or say "stop". Moving the mouse while Jellivo is using it stops it too.
 
+### Install on a Mac
+
+macOS 13 or newer. This is new: it was tested on GitHub's Macs, where nobody speaks into a microphone, so please [report](https://github.com/Sureshmathav2004/Jellivo-the-personal-ai/issues) what doesn't work.
+
+1. Open **Terminal** and paste this. It puts Jellivo into your home folder and installs what it needs:
+
+   ```
+   cd ~ && curl -L https://github.com/Sureshmathav2004/Jellivo-the-personal-ai/archive/refs/heads/main.tar.gz | tar xz && bash Jellivo-the-personal-ai-main/Setup.command
+   ```
+2. Double-click **`Start.command`** in that folder.
+3. macOS asks what Jellivo may do. In **System Settings > Privacy & Security**, switch Jellivo on under **Accessibility** (to click and type), **Screen & System Audio Recording** (to see the screen) and **Input Monitoring** (for the shortcut and Esc). Then quit Jellivo in its Settings and start it again. It asks for the microphone, and for apps such as Finder, when it first needs them.
+4. Say **"Hey Jellivo"**, click the jellyfish, or press **Control + Shift + Space**, and talk.
+
+Wherever this page says `.cmd`, use the `.command` file of the same name.
+
+**What is different on a Mac:** notes appear in TextEdit instead of Notepad. Jellivo works in the window in front, not behind yours. Videos don't get quieter while you talk. macOS lets no app make desktops or move windows between them. Drawing in Paint and changing sheets inside the Excel program don't work.
+
 ### Or let your AI install it
 
 Paste this into Claude Code, Codex, Cursor or another AI that can run commands on your PC:
 
 ```text
 Clone https://github.com/Sureshmathav2004/Jellivo-the-personal-ai and read its README.md.
-Check that I have Windows 11, Google Chrome and uv, and install what is missing.
-Run "uv sync --no-dev" in the folder. Then follow .agents/skills/jellivo-voice-control/SKILL.md
+Check that I have Windows 11 or a Mac, Google Chrome and uv, and install what is missing.
+Run "uv sync --no-dev" in the folder, or on a Mac "bash Setup.command". Then follow .agents/skills/jellivo-voice-control/SKILL.md
 to set up my phone and my agent, and tell me how to start Jellivo.
 ```
 

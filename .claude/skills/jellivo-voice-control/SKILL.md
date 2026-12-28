@@ -14,7 +14,7 @@ This skill lets the customer control Jellivo by voice, from either phone app, an
 
 ## Steps
 
-Run the commands in Jellivo's folder, the one with `Start.cmd`.
+Run the commands in Jellivo's folder, the one with `Start.cmd`. On a Mac, use the `.command` file wherever this says `.cmd`.
 
 1. Look at what is chosen now: `uv run --no-dev python -m assistant.choose`
 2. Ask the customer which phone app they use: iPhone or Android.

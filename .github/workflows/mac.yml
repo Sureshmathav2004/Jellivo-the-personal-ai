@@ -1,0 +1,41 @@
+name: Mac and Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ["assistant/**", "tests/**", "web/**", "*.command", "pyproject.toml", "uv.lock", ".github/workflows/mac.yml"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --frozen pytest -q
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tests
+            run: uv run --frozen pytest -q
+          - name: use
+            run: uv run --frozen python tests/try_mac.py pictures
+          - name: start
+            run: bash tests/try_mac_start.sh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - name: ${{ matrix.name }}
+        run: |
+          set -o pipefail
+          { ${{ matrix.run }} ; } 2>&1 | tee log.txt || { echo "::error title=${{ matrix.name }}::$({ grep -E "Terminating|reason:|Fatal|File .*assistant|^FAIL|Error|of .* work" log.txt | tail -30; tail -12 log.txt; } | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: pictures
+          if-no-files-found: ignore
