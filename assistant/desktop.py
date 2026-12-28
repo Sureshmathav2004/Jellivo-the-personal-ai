@@ -41,6 +41,7 @@ DONT_SAVE = re.compile(r"\W*(?:do&?n['’]?&?t sav&?e|do not save|discard(?: cha
 # So much of the screen changes all the time while a video plays. What turns while a page loads is much smaller.
 PIECES, FILM, FILM_SECONDS, KNOWN_FILM_SECONDS = 600, 0.04, 0.7, 0.25
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "arc.exe"}
+A_BROWSER = re.compile(r"(?:the )?(?:google |microsoft |ms |mozilla )?(chrome|edge|firefox|brave|opera|vivaldi|arc)(?: browser)?", re.I)
 # Blacked out in every picture that the AI gets. The last one is where Windows itself asks for a password.
 DOCUMENTS = {f".{end}" for end in ("pdf docx doc odt rtf txt md xlsx xls ods csv pptx ppt odp epub jpg jpeg png gif webp bmp heic tif tiff mp3 m4a wav flac "
                                    "ogg mp4 mkv mov avi webm zip").split()}
@@ -106,6 +107,12 @@ def moving_part(before: bytes, after: bytes) -> float:
 
 
 KINDS = set("the a an and button link icon tab field box menu item checkbox option".split())  # what people add to a control's name
+
+
+def browser_called(name: str) -> str:
+    """The program of the browser with this name, if it is one."""
+    found = A_BROWSER.fullmatch(name.strip())
+    return {"edge": "msedge"}.get(found[1].lower(), found[1].lower()) + ".exe" if found else ""
 
 
 def plain(text: str) -> str:
@@ -1464,18 +1471,33 @@ class Desktop(Backstage):
         if WINDOWS:
             os.startfile(where)
 
-    def open_url(self, url: str, apart: bool = False) -> None:
-        """apart: in a new window."""
+    def open_url(self, url: str, apart: bool = False, browser: str = "") -> None:
+        """apart: in a new window. browser: the program that has to open it, else the one you are using."""
         if not re.match(r"https?://", url, re.I):
             url = "https://" + url if re.match(r"[\w.-]+\.[a-z]{2,}(/|$)", url, re.I) else ""
         if not url:
             raise ValueError("only web addresses can be opened")
         import webbrowser
 
-        if browser := self._browser_in_use() or apart and self._browser():
+        if browser and not (named := self._path_of(browser)):
+            raise LookupError(f"{browser.removesuffix('.exe')} isn't installed")
+        if browser := browser and named or self._browser_in_use() or apart and self._browser():
             subprocess.Popen([browser, *["--new-window"] * apart, url])
         else:
             webbrowser.open(url)
+
+    def browser_here(self) -> str:
+        """The program of the browser that you have in front of you, or right behind my own window."""
+        if not WINDOWS:
+            return ""
+        front = self.window()
+        if front.title == self.own_title:
+            front = next((Window(h, t, self._program(h)) for h, t in self.windows() if t != self.own_title), front)
+        return front.process if front.process in BROWSERS and front.title != self.own_title else ""
+
+    def _path_of(self, program: str) -> str:
+        open_ = next((h for h, t in self.windows() if t != self.own_title and self._program(h) == program), 0)
+        return open_ and self._path(open_) or self._installed(program)
 
     def _browser_in_use(self) -> str:
         """The browser you have open, the front one first. If none is and Edge is only there because it came with Windows, then Chrome. Empty: Windows decides."""
@@ -1484,7 +1506,7 @@ class Desktop(Backstage):
         for handle, title in self.windows():
             if title != self.own_title and self._program(handle) in BROWSERS:
                 return self._path(handle) if self._program(handle) in BROWSERS - {"firefox.exe", "arc.exe"} else ""
-        return self._chrome() if not self._browser() or Path(self._browser()).name.lower() == "msedge.exe" else ""
+        return self._installed("chrome.exe") if not self._browser() or Path(self._browser()).name.lower() == "msedge.exe" else ""
 
     @staticmethod
     def _path(handle: int) -> str:
@@ -1498,12 +1520,12 @@ class Desktop(Backstage):
             return ""
 
     @staticmethod
-    def _chrome() -> str:
+    def _installed(program: str) -> str:
         import winreg
 
         for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
             try:
-                path = winreg.QueryValue(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe").strip('"')
+                path = winreg.QueryValue(root, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{program}").strip('"')
             except OSError:
                 continue
             if Path(path).is_file():

@@ -18,7 +18,7 @@ from . import dictation, heed, reminders, room, weather
 from .claudeapp import Asking
 from .behind import APART, Onward
 from .config import DEFAULTS
-from .desktop import BROWSERS, WINDOWS, Desktop, Element, Window, plain
+from .desktop import BROWSERS, WINDOWS, Desktop, Element, Window, browser_called, plain
 from .document import Writing
 from .drawing import Drawing
 from .coders import Coders, one_sentence
@@ -162,7 +162,8 @@ DECLARATIONS = [
          show=b("While you work in the background: True if they want to see it now, or if a step only works in front")),
     tool("minimize_window", "Put a window away to the taskbar.", [], title=s("Part of its title. Without it: the window in front")),
     tool("open_app", "Open an installed app by name.", ["name"], name=s("Name as in the Start menu")),
-    tool("open_url", "Open a web address in the default browser.", ["url"], url=s("Address")),
+    tool("open_url", "Open a web address, also a search, in a new tab of the browser that they are using now.", ["url"], url=s("Address"),
+         browser=s("Only if they have just named another one: Chrome, Brave, Edge or Firefox")),
     tool("open_file", "Open a folder, or a document, picture, song or video, by its full path, such as the folder of their project. Not for programs.",
          ["path"], path=s("The full path, such as D:\\thesis. %USERPROFILE% works too")),
     tool("find_files", "Find files and folders of theirs by name, in all their folders or in one, in a second or two. For “find my CV” or “open the last thing I downloaded”. "
@@ -332,6 +333,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.rung: Callable[[], list[str]] = lambda: []  # the reminders that wait for an answer on the screen
         self.answer_reminder: Callable[[str], Awaitable[str]] | None = None
         self.said = ""  # what the user has said last
+        self._by_heart = False  # these steps are yours, from a routine
         self.acted = 0  # how many steps have been taken for that
         self._typed_in = (0, 0.0)  # the window that Claude has typed in last, and when
         self.sayings: list[str] = []  # and all of it that belongs to this request
@@ -696,8 +698,12 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         if not blank and "{blank}" in str(steps):
             raise ValueError("this routine needs to know what goes in the place of {blank}")
         fill = lambda value: value.replace("{blank}", blank) if isinstance(value, str) else value
-        return await self.do_do_steps([{"tool": step["tool"], "args": {k: fill(v) for k, v in step["args"].items()}}
-                                       for step in steps], most=30)
+        self._by_heart = True
+        try:
+            return await self.do_do_steps([{"tool": step["tool"], "args": {k: fill(v) for k, v in step["args"].items()}}
+                                           for step in steps], most=30)
+        finally:
+            self._by_heart = False
 
     async def do_save_routine(self, name: str, steps: list[dict], replaces: int | None = None) -> dict:
         kept = []
@@ -1130,6 +1136,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         return await self.seen(f"pressed {keys}", changed)
 
     async def do_switch_window(self, title: str, show: bool = False) -> dict:
+        await self._stay_in_browser(title)
         d = self.desktop
         if not show and self._out_of_the_way():
             handle, name = await self.hands(d.open_window, title)
@@ -1168,7 +1175,22 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
     async def _scroll_back(self, direction: str, amount: int) -> None:
         await self.do_scroll(direction, amount)
 
+    async def _stay_in_browser(self, name: str) -> None:
+        """You use Brave, and a note or something from before says Chrome. What is in front of you counts, unless you name another one."""
+        if self._by_heart or self._quick or not (wanted := browser_called(name)):
+            return
+        here = await self.hands(self.desktop.browser_here)
+        if not here or here in (wanted, "msedge.exe"):  # Edge comes with Windows, and also opens by itself
+            return
+        lately = self.memory.recent(4)
+        asked = next((t for who, t in reversed(lately) if who == "assistant"), "").rstrip().endswith("?")
+        said = [self.said, *self.sayings, *[t for who, t in lately if asked and t]]
+        if wanted.removesuffix(".exe").removeprefix("ms") not in plain(" ".join(said)).split():
+            its = here.removesuffix(".exe").capitalize()
+            raise PermissionError(f"they are using {its} now and haven't named another browser, so stay in {its}, whatever your notes say. open_url opens a page or a search there")
+
     async def do_open_app(self, name: str) -> dict:
+        await self._stay_in_browser(name)
         d = self.desktop
         others, front = {h for h, _ in await self.hands(d.windows)}, (await self.hands(d.window)).handle
         changed = await self._bring_up(d.open_app, name)
@@ -1183,9 +1205,14 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.did(f"opened {where}", self._unopen(where.stem if where.is_file() else where.name or str(where), others, front, (await self.hands(d.window)).handle))
         return await self.seen(f"opened {where}", changed)
 
-    async def do_open_url(self, url: str) -> dict:
+    async def do_open_url(self, url: str, browser: str = "") -> dict:
+        if browser:
+            await self._stay_in_browser(browser)
+            if not (program := browser_called(browser)):
+                raise ValueError(f"{browser} is no browser that you know")
+            browser = "" if program == await self.hands(self.desktop.browser_here) else program
         before = await self.hands(self.desktop.window), await self.hands(self.desktop.address)
-        changed = await self._open_page(url)
+        changed = await self._open_page(url, browser)
         self.did(f"opened {url}", self._unvisit(url, *before, await self.hands(self.desktop.window)))
         return await self.seen(f"opened {url}", changed)
 

@@ -614,7 +614,7 @@ class Server:
             self.job_over("Your Claude limit is full again", f"Say “go on with the job”, and I’ll finish it: {job}.")
 
     async def watch_coders(self) -> None:
-        """Claude Code works by itself, and you hear when it has finished or needs you."""
+        """Claude Code works by itself, and you see when it has finished or needs you."""
         coders, watcher, troubled = self.brain.tools.coders, self.brain.tools.watcher, False
         while True:
             await asyncio.sleep(CODERS_SECONDS)
@@ -629,10 +629,10 @@ class Server:
                 troubled = True
 
     def about_claude(self, news: News) -> None:
-        say = f"{news.title}. {news.text}" if self.config["read_reminders"] and not getattr(self.brain, "dictation", False) else ""
+        """Only to read: it comes many times a day, while you do something else."""
         self.memory.log(RANG, f"told you: {news.title}")
         self.broadcast({"t": "note", "text": f"{news.title}. {news.text}"})
-        self.later(self.on_windows(news.title, news.text, say))
+        self.later(self.on_windows(news.title, news.text, quiet=True))
         if away() >= AWAY_SECONDS:
             self.job_over(news.title, news.text)
 
@@ -641,9 +641,9 @@ class Server:
         for phone in self.memory.phones():
             self.later(self.to_phone(phone, title, note))
 
-    async def on_windows(self, title: str, note: str, say: str = "") -> None:
+    async def on_windows(self, title: str, note: str, say: str = "", quiet: bool = False) -> None:
         async with self._one_by_one:  # two voices at once can't be understood
-            for do in [lambda: notice.show(self.config["name"], title, note) if title else notice.chime(), *[lambda: notice.say(say)] * bool(say)]:
+            for do in [lambda: notice.show(self.config["name"], title, note, quiet) if title else notice.chime(), *[lambda: notice.say(say)] * bool(say)]:
                 try:
                     await asyncio.to_thread(do)
                 except Exception as error:
@@ -769,6 +769,8 @@ class Server:
         if limits := getattr(self.brain, "limits", None):
             client.push(limits.card())
         self.ears.find()
+        if role == "laptop" and not client.aside:
+            self._look_over = asyncio.create_task(self.look_over(client))
         if client.aside:
             self.aside.came(client)
             if self.aside.wanted:  # when its page is ready
@@ -1155,6 +1157,12 @@ class Server:
         """Why this phone may not be talked through, or nothing."""
         app = self.config["phone_app"]
         return f"You have chosen to talk through the {PHONES[app]} app. Jellivo’s Settings on the laptop change that." if client.role == "phone" and app in PHONES and client.app != app else ""
+
+    async def look_over(self, client: Client) -> None:
+        """Say at once what is missing, not only when the first request fails. The sign-in takes a moment to look up, so only somebody new gets that."""
+        mind, command = self.config["mind"], self.config["agent_command"]
+        if (not agent.here(mind, command) or not self.memory.history(1)) and (problem := await agent.problem(mind, command)):
+            client.push({"t": "error", "text": problem})
 
     async def use_mind(self, client: Client | None, mind: str, command: str = "") -> None:
         """Change the one agent that thinks and acts."""

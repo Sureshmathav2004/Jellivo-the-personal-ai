@@ -29,6 +29,9 @@ LEAN = ["--autoplay-policy=no-user-gesture-required", "--no-first-run", "--no-de
         "--disable-background-networking", "--renderer-process-limit=1", "--in-process-gpu", "--disable-gpu",
         "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
 
+TAKEN = ("Another program, or a second copy of {name} from another folder, already uses the number {port} that {name} needs. "
+         "Close it or restart the laptop, then start {name} again. Or write another number behind \"port\" in {path}, such as 8791.")
+
 OWN_BROWSERS = {"chrome.exe", "msedge.exe", "chrome"}
 
 
@@ -220,10 +223,15 @@ async def main() -> None:
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # you clicked this one, so only this one may let the other come to the front
         try:
             async with aiohttp.ClientSession() as http, http.post(url.partition("#")[0] + "open", data=config["laptop_token"], timeout=aiohttp.ClientTimeout(5)) as answer:
-                answer.raise_for_status()
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+                somebody_else = answer.status != 204
+        except aiohttp.ClientError:
+            somebody_else = True  # it doesn't speak like a web page, or Windows keeps this number for itself
+        except asyncio.TimeoutError:
+            somebody_else = False
             open_window(url, config.data)
         await runner.cleanup()
+        if somebody_else:
+            raise RuntimeError(TAKEN.format(name=config["name"], port=config["port"], path=config.path))
         return
     url = f"{url.partition('#')[0]}#{config.renew_window_key()}"
     server.ears.open_hidden = lambda: open_ears(f"http://127.0.0.1:{config['port']}/ears.html#{config['laptop_token']}", config.data)

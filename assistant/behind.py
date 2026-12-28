@@ -119,11 +119,11 @@ class Onward(Behind):
             await self._resume(job)
         return changed
 
-    async def _open_page(self, url: str) -> bool:
+    async def _open_page(self, url: str, browser: str = "") -> bool:
         """In a new tab of the job's window, or in a window of its own, so that the tabs in front of you stay as they are."""
         d = self.desktop
         if not self._out_of_the_way():
-            return await self.act(d.open_url, url, patience=6, here=False)
-        if d.at_work and (await self.hands(d.window)).process in BROWSERS and await self.act(d.new_tab_behind, d.at_work, url, patience=6, here=False):
+            return await self.act(d.open_url, url, *[False, browser] * bool(browser), patience=6, here=False)
+        if d.at_work and not browser and (await self.hands(d.window)).process in BROWSERS and await self.act(d.new_tab_behind, d.at_work, url, patience=6, here=False):
             return True
-        return await self._bring_up(d.open_url, url, True)
+        return await self._bring_up(d.open_url, url, True, *[browser] * bool(browser))

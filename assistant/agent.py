@@ -47,6 +47,11 @@ def split(command: str) -> list[str]:
     return [path, *rest] if (path := shutil.which(first)) else []
 
 
+def here(mind: str, command: str = "") -> bool:
+    """Whether its program is on this laptop."""
+    return bool({"claude": claude.program, "codex": codex, "other": lambda: split(command)}.get(mind, lambda: True)())
+
+
 async def problem(mind: str, command: str = "") -> str:
     """Why this agent can't be used, or nothing."""
     if mind == "claude":
@@ -105,6 +110,7 @@ class Agent(Conversation):
         last = f"{self.command[0]} stopped without a word"
         async for line in self.process.stdout:
             try:
+                self.answers = True
                 self._take(json.loads(line))
             except ValueError:
                 last = line.decode(errors="replace").strip() or last

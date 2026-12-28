@@ -53,15 +53,32 @@ class Config:
         self.data = data
         data.mkdir(parents=True, exist_ok=True)
         self.path = data / "settings.json"
-        saved = json.loads(self.path.read_text("utf-8-sig")) if self.path.exists() else {}
+        saved = self._saved()
         self.values = {**DEFAULTS, **saved}
         self.values.pop("push_key", None)  # the first one, which was replaced
+        if self.values["mind"] not in ("claude", "codex", "gemini", "other"):  # a typing mistake
+            self.values["mind"] = DEFAULTS["mind"]
         for who in ("laptop_token", "phone_token"):
             self.values.setdefault(who, secrets.token_urlsafe(32))
         self.save()
 
     def __getitem__(self, key: str):
         return self.values[key]
+
+    def _saved(self) -> dict:
+        """What the file says. A damaged one, after a power cut or a typing mistake in it, is put aside, so that the assistant still starts."""
+        if not self.path.exists():
+            return {}
+        try:
+            saved = json.loads(self.path.read_text("utf-8-sig"))
+            if isinstance(saved, dict):
+                return saved
+        except ValueError:
+            pass
+        aside = self.path.with_name("settings.damaged.json")
+        self.path.replace(aside)
+        print(f"The settings can't be read. I put them aside as {aside.name} and start with new ones.")
+        return {}
 
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")

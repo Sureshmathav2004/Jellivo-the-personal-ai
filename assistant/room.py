@@ -170,9 +170,12 @@ def running(desktop: Desktop) -> list[App]:
     return sorted(together.values(), key=lambda a: -a.mb)
 
 
+AROUND = re.compile(r"^(?:google|microsoft|mozilla) (?=chrome|edge|firefox)|(?<=\S) (?:browser|window|windows|app)$")  # "the Google Chrome window" is Chrome
+
+
 def called(name: str, apps: list[App], strictly: bool = False) -> App | None:
     """The app that somebody means by this name. strictly: only by its own name, not by what is open in it."""
-    want = plain(name.removeprefix("the "))
+    want = AROUND.sub("", plain(name.removeprefix("the "))) or plain(name)
     fits = [a for a in apps if plain(a.name.removeprefix("the ")) == want or plain(a.program.removesuffix(".exe")) == want]
     fits = fits or [a for a in apps if f" {want} " in f" {plain(a.name)} " or not strictly and f" {plain(a.name)} " in f" {want} "]
     fits = fits or [a for a in apps if a.program not in BROWSERS and any(re.search(rf"[-–—] {re.escape(want)}$", t.lower()) for _, t in a.windows)]  # "Untitled - Paint"

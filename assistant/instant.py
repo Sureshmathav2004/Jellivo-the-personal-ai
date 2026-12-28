@@ -15,7 +15,7 @@ from typing import Callable
 from urllib.parse import quote_plus
 
 from . import coders, copied, dictation, lecture, lesson, limits, reminders, room, watch
-from .desktop import BROWSERS, TERMINALS, Desktop, plain
+from .desktop import BROWSERS, TERMINALS, Desktop, browser_called, plain
 from .heed import tidy
 from .tools import Tools
 from .words import by_sound
@@ -134,17 +134,21 @@ def numbered(how: str | None, word: str) -> Command | None:
     return Command("click", {"number": n, **more}, shows=True) if n else None
 
 
-def search(site: str, words: str) -> Command | None:
+def search(site: str, words: str, browser: str = "") -> Command | None:
     if words in ("it", "this", "that") or site == "google" and words in SITES.keys() | {"chrome"}:
         return None
     where = {"google": "https://www.google.com/search?q=", "youtube": "https://www.youtube.com/results?search_query="}[site]
-    return Command("open_url", {"url": where + quote_plus(words)})
+    return Command("open_url", {"url": where + quote_plus(words)} | ({"browser": browser} if browser else {}))
 
 
 def open_and_search(site: str, words: str) -> Command | None:
     if re.search(r"\b(?:then|and (?:then|open|click|play|show|tell|draw|find|download|save|send|write|put|copy|read|close))\b", words):  # that is more than one thing
         return None
-    return search("youtube" if site == "youtube" else "google", words)
+    if browser_called(site) and (there := re.fullmatch(r"(?:(?:on |in )?youtube for )(.+)|(.+) on youtube", words)):
+        return search("youtube", there[1] or there[2], site)
+    if browser_called(site) and re.fullmatch(r"(?:on |in |for )?youtube.*", words):
+        return None
+    return search("youtube" if site == "youtube" else "google", words, site if browser_called(site) else "")
 
 
 def snooze(minutes: str | None) -> Command | None:
@@ -242,7 +246,7 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (r"(?:play )?(?:the )?(next|previous) (?:song|track)", lambda which: sound(which)),
     (r"skip (?:this |the )?(?:song|track)", lambda: sound("next")),
     (r"(?:google|search google for|search (?:the )?(?:web|internet) for) (.+)", lambda words: search("google", words)),
-    (r"(?:open|go to|start|launch) (?:the |up )?(google|youtube|chrome|google chrome)(?: app)? and (?:then )?(?:search|look)(?: for)? (.+)", open_and_search),
+    (r"(?:open|go to|start|launch) (?:the |up )?(google|youtube|chrome|google chrome|brave|edge|microsoft edge|firefox)(?: app| browser)? and (?:then )?(?:search|look)(?: for)? (.+)", open_and_search),
     (r"what(?:'s| is) the (?:time|date|day)(?: today)?|what (?:time|day|date) is it(?: today)?", lambda: Command("tell_time", {}, spoken=True)),
     (r"search (?:for )?(.+) on (google|youtube)", lambda words, site: search(site, words)),
     (r"search youtube for (.+)", lambda words: search("youtube", words)),

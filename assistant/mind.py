@@ -79,6 +79,8 @@ numbered list of the front window's controls, so you can usually act at once, wi
 - After every action you get a new picture and list. Click by number whenever the control is in the list. If you see \
 something that the list leaves out, call look_at_screen with read_words. Use x and y, in pixels of the picture, only \
 for things without a name or words.
+- The web: stay in the browser that is in front, or that they have opened or named last, whichever you used before and whatever your notes say. open_url goes there: “search YouTube for jazz” \
+while Brave is in front happens in Brave. Another browser only if they name it now.
 - Get places fast with open_app, open_url and, for a folder or document whose path you know, open_file. Every answer of yours takes two seconds, so send all \
 the steps you are sure of together with do_steps, also those on a page that opens on the way, if you know the exact names there. If they finish the task, give say with them. If the next step \
 depends on what appears, such as which one is the cheapest or the newest, go there first and look: what you saw there earlier may have changed.
@@ -149,6 +151,8 @@ LENT = {"look_at_screen", "click", "type_text", "fill_form", "press_keys", "scro
         "open_file", "find_files", "selected_files", "read_document", "arrange_files", "write_document", "do_steps", "wait", "sound", "undo", "laptop_status"}
 PASSING = re.compile(r"connect|network|internet|enotfound|econn|etimedout|eai_again|socket|fetch failed|timed? ?out|overloaded|internal server error|\b(?:50\d|52\d)\b|temporarily", re.I)
 AGAIN_SECONDS = 1.5
+SAME_SECONDS = 3  # the same trouble twice within this time is told once
+SLOW_SECONDS = 30  # then you are told that the agent hasn't answered
 STILL_WORKS = "Until then I still do the simple things: open and switch apps, scroll, volume, music, tabs and reminders."
 
 
@@ -256,6 +260,7 @@ class ClaudeBrain(Brain):
         self._said_enough = False  # nothing that Claude writes is shown or said, until it takes another step
         self._aloud, self._most = 0, ALOUD  # how many sentences of this answer you have heard, and how many you want to hear
         self._passed: tuple[str, float] = ("", 0.0)  # what was left alone last, and when
+        self._explained = ("", -1e9)  # the last trouble that you were told, and when
         self._asked_at = -1e9  # when it last asked you something
 
     @property
@@ -1043,6 +1048,8 @@ class ClaudeBrain(Brain):
     async def _ask(self, content: list[dict], longest: float = claude.LONGEST_SECONDS) -> None:
         """Once more if the connection failed for a moment, but only if nothing has been done or said yet: nothing may happen twice."""
         ran, before = self.tools.ran, self._read_out
+        self.claude.answers = False
+        slow = asyncio.get_running_loop().call_later(SLOW_SECONDS, self._say_it_is_slow)
         try:
             await self.claude.ask(content, longest)
         except (RuntimeError, OSError) as error:
@@ -1053,6 +1060,13 @@ class ClaudeBrain(Brain):
             await asyncio.sleep(AGAIN_SECONDS)
             await self._open()
             await self.claude.ask(content, longest)
+        finally:
+            slow.cancel()
+
+    def _say_it_is_slow(self) -> None:
+        """Shown, not said: else you would look at "Thinking" and wonder whether anything still happens."""
+        if not self.claude.answers and not self.tools.halted:
+            self.notify({"t": "error", "text": f"{self.who} hasn’t answered yet. I’m still waiting. Say “stop” if you don’t want to, and try again."})
 
     def _explain(self, error: Exception, job: bool = False) -> None:
         print("claude:", error)
@@ -1069,6 +1083,9 @@ class ClaudeBrain(Brain):
             text = f"I can’t reach {self.who}. Either the internet is gone, or {self.who} has a problem. {STILL_WORKS}"
         if job:
             text = f"{text[:300].rstrip(' .')}. The job isn’t lost. Say “go on with the job”, and I’ll do the rest."
+        if self._explained and self._explained[0] == text and time.monotonic() - self._explained[1] < SAME_SECONDS:
+            return  # opening the agent and asking it failed for the same reason
+        self._explained = text, time.monotonic()
         self.notify({"t": "error", "text": text[:420]})
         self.play(text[:420])
 

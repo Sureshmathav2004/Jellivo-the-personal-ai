@@ -12,9 +12,10 @@ TOAST = """<toast scenario="reminder"><visual><binding template="ToastGeneric"><
 <actions><input id="snoozeTime" type="selection" defaultInput="10"><selection id="10" content="10 minutes"/><selection id="60" content="1 hour"/></input>
 <action activationType="system" arguments="snooze" hint-inputId="snoozeTime" content=""/><action activationType="system" arguments="dismiss" content=""/></actions>
 <audio src="ms-winsoundevent:Notification.Reminder"/></toast>"""  # it stays until you press Snooze or Dismiss
+QUIET = """<toast><visual><binding template="ToastGeneric"><text>{title}</text><text>{text}</text></binding></visual><audio silent="true"/></toast>"""  # it goes away by itself
 
 
-def show(sender: str, title: str, text: str) -> None:
+def show(sender: str, title: str, text: str, quiet: bool = False) -> None:
     if sys.platform != "win32":
         return
     import winreg
@@ -26,7 +27,7 @@ def show(sender: str, title: str, text: str) -> None:
         winreg.SetValueEx(entry, "DisplayName", 0, winreg.REG_SZ, sender)
         winreg.SetValueEx(entry, "IconUri", 0, winreg.REG_SZ, str(ROOT / "web" / "icon.png"))
     document = XmlDocument()
-    document.load_xml(TOAST.format(title=escape(title), text=escape(text)))
+    document.load_xml((QUIET if quiet else TOAST).format(title=escape(title), text=escape(text)))
     ToastNotificationManager.create_toast_notifier_with_id(NAME).show(ToastNotification(document))
 
 

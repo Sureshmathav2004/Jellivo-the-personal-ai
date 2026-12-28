@@ -17,6 +17,7 @@ from typing import Awaitable, Callable
 from aiohttp import web
 
 LONGEST_SECONDS = 1200
+STOPPED = "Claude Code stopped by itself. Please try again. If that doesn’t help, it may be an old version: open a terminal and type claude update."
 # Without these, Claude Code uses the plan it is signed in to, never an API key that would cost money.
 KEPT = {"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH"}
 QUIET = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
@@ -95,6 +96,7 @@ class Conversation:
         self.process: asyncio.subprocess.Process | None = None
         self.size, self.used = 0, 0.0  # how much Claude has to read again for each step, and when it last did
         self.how = ("", "")  # the model and effort of the Claude that is open
+        self.answers = False  # whether anything has come back for this request
         self.model = ""  # the model that has answered last, as Claude Code calls it
         self._changing = ("", ("", ""))  # the last request for another model, and what it was before
         self.limits: dict = {}  # what Claude Code said last about the plan's limits
@@ -201,8 +203,9 @@ class Conversation:
             self.how = self._changing[1]  # the same one goes on
 
     async def _follow(self) -> None:
-        last, calls, drafted, drafting = "Claude Code stopped without a word", 0, "", ""
+        last, calls, drafted, drafting = STOPPED, 0, "", ""
         async for line in self.process.stdout:
+            self.answers = True
             try:
                 event = json.loads(line)
             except ValueError:
