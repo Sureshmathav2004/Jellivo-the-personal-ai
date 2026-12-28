@@ -128,6 +128,7 @@ async def main(debug, real, pictures):
     link = f"http://127.0.0.1:8787/#{server.config['phone_token']}"
 
     # ---- pairing
+    await shell("settings put global hide_error_dialogs 1")  # a slow emulator's own home screen says that it isn't responding, on top of the app
     print(adb("install", "-r", debug))
     await shell(f"am start -W -n {APP}/.MainActivity")
     await find("Connect to your laptop", 60)
