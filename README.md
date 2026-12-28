@@ -96,7 +96,12 @@ To cut off every connected AI, run `"Connect another AI.cmd" --off` in a termina
 | **Files** | "find my CV", "zip these", "rename it". Nothing is ever overwritten |
 | **Big jobs** | "research this, compare three of them and write a report in Word". It shows its plan and asks before it starts |
 | **Dictation** | "start dictation", then talk. It writes in any app, with commas and without the "um" |
-| **Notes from a video or a lecture** | "take notes", then "stop taking notes". You get short notes as a Word document. Not with Gemini |
+| **Notes from a video, a lecture or a meeting** | "take notes": the words appear live in Notepad. "Type what she said so far" works after a pause. "Stop taking notes" gives you short notes as a Word document. It hears what the laptop plays, not the room, so ask the others in a meeting first. Not with Gemini |
+| **Meetings** | "join my project meeting at 3 with my work account and take notes in Word", with the link copied or on the screen. For Google Meet, Zoom, Teams and Webex in the browser. It joins only when it sees that your microphone and camera are off, and you have to be signed in there already |
+| **Research** | "research the best folding bikes under 500 pounds". It runs in the background without opening a page, and you get a Word document with its sources. Not with Gemini |
+| **Excel** | "make rows 2, 5 and 9 red", "write the total under it", in the open workbook. It never saves, that stays with you |
+| **Windows side by side** | "open Chrome on the left and Brave on the right", "switch them", "move Chrome to desktop 2" |
+| **The laptop** | "brightness 60", "dark mode on", "turn on Bluetooth", "take a screenshot", "set a timer for 10 minutes" |
 | **What you copied earlier** | "paste the link I copied earlier", "what did I copy today?", "forget what I copied" |
 | **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this" |
 | **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished", "tell me when Claude is done" |
@@ -144,7 +149,7 @@ Jellivo can use your mouse, keyboard and files, so please read this part.
 - **It asks first.** Buttons such as Send, Buy and Delete, every command, and anything typed into a terminal wait for your **Allow**. It doesn't type into password fields.
 - **It isn't perfect.** An AI can misread the screen, and a web page can contain text that tries to mislead it. Watch it at first, and close private things before you use it.
 - **What leaves your laptop.** Your words and pictures of the screen go to the AI that you use (Anthropic, Google, OpenAI or another). With every agent but Gemini, Chrome's speech recognition sends the sound of your voice to Google. You can turn off "Sees screen".
-- **Notes from a video.** While they are taken, the sound that the laptop plays goes to Google to be turned into words, and the words go to the agent you chose. No sound is kept. In a call, ask the others first.
+- **Notes from a video.** While they are taken, the sound that the laptop plays goes to Google to be turned into words, and the words go to the agent you chose. No sound is kept, and the words for a day at most, on the laptop. In a call, ask the others first.
 - **What you copy.** Jellivo remembers your last 30 copied texts for a day, only in memory, and forgets them when it closes. The AI sees them only when you ask about them. Passwords and codes are left out where they can be recognised, which isn't always. You can turn it off under the person button.
 - **What stays.** Memories, history, settings and voice numbers are in the `data` folder on your laptop. History is deleted after 90 days. `data` is in `.gitignore`: never publish it.
 - **Who can connect.** Jellivo listens only on your own laptop. Another AI needs the key from `Connect another AI.cmd`. Treat that key like a password.

@@ -62,6 +62,7 @@ class Memory:
             CREATE TABLE IF NOT EXISTS talk(ts REAL, who TEXT, text TEXT);
             CREATE TABLE IF NOT EXISTS wrong(id INTEGER PRIMARY KEY, ts REAL, place TEXT, asked TEXT, did TEXT, answer TEXT, meant TEXT);
             CREATE TABLE IF NOT EXISTS reminders(id INTEGER PRIMARY KEY, at REAL, text TEXT, every TEXT);
+            CREATE TABLE IF NOT EXISTS meetings(id INTEGER PRIMARY KEY, at REAL, title TEXT, link TEXT, account TEXT, browser TEXT, notes_in TEXT, every TEXT, name TEXT);
             CREATE TABLE IF NOT EXISTS watches(id INTEGER PRIMARY KEY, what TEXT, how TEXT, args TEXT, since REAL);
             CREATE TABLE IF NOT EXISTS put_aside(what TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS phones(endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT);
@@ -295,6 +296,25 @@ class Memory:
 
     def move_reminder(self, number: int, at: float) -> None:
         self.db.execute("UPDATE reminders SET at = ? WHERE id = ?", (at, number))
+        self.db.commit()
+
+    # ---- meetings ------------------------------------------------------------------
+    def plan_meeting(self, at: float, title: str, link: str, account: str = "", browser: str = "", notes_in: str = "notepad", every: str = "", name: str = "") -> int:
+        number = self.db.execute("INSERT INTO meetings(at, title, link, account, browser, notes_in, every, name) VALUES(?,?,?,?,?,?,?,?)", (at, title, link, account, browser, notes_in, every, name)).lastrowid
+        self.db.commit()
+        return number
+
+    def meetings(self, until: float | None = None) -> list[dict]:
+        names = ("id", "at", "title", "link", "account", "browser", "notes_in", "every", "name")
+        return [dict(zip(names, row)) for row in self.db.execute(f"SELECT {', '.join(names)} FROM meetings WHERE at <= ? ORDER BY at", (until or 1e12,))]
+
+    def cancel_meeting(self, number: int) -> bool:
+        gone = self.db.execute("DELETE FROM meetings WHERE id = ?", (number,)).rowcount
+        self.db.commit()
+        return bool(gone)
+
+    def move_meeting(self, number: int, at: float) -> None:
+        self.db.execute("UPDATE meetings SET at = ? WHERE id = ?", (at, number))
         self.db.commit()
 
     # ---- "tell me when it's done" --------------------------------------------------

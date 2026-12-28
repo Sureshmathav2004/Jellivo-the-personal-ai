@@ -21,7 +21,7 @@ LONG_SECONDS = 60  # after a job that took longer, your iPhone gets a message to
 MOST_ALOUD = 6  # a longer plan is shown, not read out
 OPEN, DONE, FAILED, SKIPPED, WAITS = "open", "done", "failed", "skipped", "waits"
 # While the plan waits for your yes, only these are allowed: they change nothing.
-LOOKING = {"look_at_screen", "find_files", "selected_files", "open_apps", "laptop_status", "recall", "reminders", "weather", "brief", "watches", "project_changes",
+LOOKING = {"research", "read_sheet", "look_at_screen", "find_files", "selected_files", "open_apps", "laptop_status", "recall", "reminders", "weather", "brief", "watches", "project_changes",
            "remember", "forget", "note_mistake", "not_me", "claude_limit"}
 
 _HELLO = r"(?:(?:ok(?:ay)?|so|now|well|right|please|listen(?: carefully| up| to me)?|hey|jellivo|nova|and|this time|today)\W+)*"
@@ -73,7 +73,7 @@ def big(text: str) -> bool:
 
 AGREE = {
     "name": "agree_job",
-    "description": "For a big job: several parts that take more than about two minutes, such as research with a report, or sorting many things. Say here what you have understood, before you do anything. The program shows it, "
+    "description": "For a big job: several parts that take more than about two minutes, such as sorting many things, or research and then a mail about it. Finding something out and writing it up is research alone, which needs no agreement. Say here what you have understood, before you do anything. The program shows it, "
                    "reads it out and asks for their yes. Until then you can only look. When they change something, call it again with the whole plan as it is then. Not for everyday requests of one to three steps.",
     "inputSchema": {"type": "object", "properties": {
         "goal": {"type": "string", "description": "What they get in the end, in one short phrase with the names they gave, such as “a report on electric cars, saved as Cars in Documents”"},
@@ -93,7 +93,7 @@ STEP = {
         "note": {"type": "string", "description": "In a few words for them. done: what shows it, such as the name of the file. failed or skipped: why. waits: what they have to do"}},
         "required": ["number", "state", "note"]}}
 
-PLAN = ("\n[This is a big job. If the screen or my files matter for it, look first. Then call agree_job with everything I asked for, and do nothing of the job before my yes.]")
+PLAN = ("\n[This is a big job. If the screen or my files matter for it, look first. Then call agree_job with everything I asked for, and do nothing of the job before my yes. But if all of it is finding something out and writing it up, call research at once instead, with everything I said, and no agree_job.]")
 SHOWN = {"result": "They hear and see it now, and are asked. Say nothing more. Stop here."}
 KEPT = {"result": "The job is kept for later. Now do what they want instead."}
 NOT_YET = {"result": "not done", "first": "the job isn't agreed yet. Until their yes you can only look. Call agree_job with the plan. If they want something other than the job now, call it with aside only"}

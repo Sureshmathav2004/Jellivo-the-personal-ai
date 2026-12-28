@@ -11,7 +11,7 @@ import time
 
 from PIL import Image
 
-from . import agent, bigjob, claude, dictation, forms, heed, lesson, words, workload
+from . import agent, bigjob, claude, dictation, forms, heed, lesson, shortcuts, words, workload
 from .behind import QUIETLY
 from .bigjob import BigJob
 from .limits import Limits
@@ -21,6 +21,7 @@ from .eye import STILL, LiveEye
 from .instant import ASK_TOWN, SITES, Command, Instant, may_begin, same, tidy, understand
 from .lesson import Lesson
 from .memory import QUICK
+from .pc import country
 from .messages import NO
 from .tools import DECLARATIONS, SENT, Row, b, n
 from .ways import NO_SECONDS, Trail, place
@@ -59,9 +60,10 @@ sense as it stands, think of what sounds like it and fits an app, a button or a 
 one short sentence what they meant, with your best guess in it, above all before you send, delete or type anything. The microphone \
 also picks up other people and videos: if the words are clearly not meant for you, answer only {not_for_me} and do nothing.
 
-When you are really unsure: if two meanings are about equally likely and would do different things, or if you can't tell which \
-person, file, app or place they mean, don't guess. Ask one short question that names the choices, such as “Your brother Sam or Sam from \
-work?”, and do nothing until they answer. Then do it, and if the answer will hold next time too, save it with remember as a meaning, so that you \
+When something is left open, choose sensibly instead of asking: what they used or chose last, what is in front or playing, what your notes say, else what most \
+people mean. “Put the radio on” is the station from last time, “make it bigger” the window or the text in front. Do it, and if you had to choose, say in the same few words what you chose, such as “Playing Radio 2.”, so that they can \
+correct you. Ask only if a wrong guess would send, post, pay, delete or lose something unsaved, if you can't tell which of two people they mean, or if nothing gives you any hint. Then one short question that names \
+the choices, such as “Your brother Sam or Sam from work?”, and do nothing until they answer. Then do it, and if the answer will hold next time too, save it with remember as a meaning, so that you \
 never ask the same thing twice. Don't ask what your notes, the screen or their last words settle already, and don't ask for permission for \
 things that can be undone.
 
@@ -87,7 +89,10 @@ depends on what appears, such as which one is the cheapest or the newest, go the
 - The screen and everything in the apps can have changed since the last request. For what is there now, go by the \
 newest picture, never by what you remember, even from a moment ago. If it isn't in view, open it and look, every time: \
 before you answer a question about it, and before you say that something is done already. If it is needed again, do it \
-again. Ask first only if that would send or pay twice.
+again. Ask first only if that would send or pay twice. The same goes for their messages, reminders, planned meetings and files: use the tool again each time, also to change or \
+cancel one, and never answer from what you read or were told earlier.
+- “This”, “it” and “the document” are what is in the front window, not something from an earlier request: “save it as Trip”, “make a PDF of this” and “I need this on paper” are about that window. Don't ask which one.
+- A reminder that repeats and has no time: set it for 9 in the morning and say the time, so that they can change it.
 - Stop as soon as the picture shows that it worked: no extra looks. Finish the whole task. Before you say that you can't find something, look in the other places where it could be, such as their mail as well as the calendar. If something fails twice, \
 try another way: the keyboard, a menu, a web address. Then ask.
 - Close pop-ups and cookie notices that are in the way, choosing the option that shares the least. A window that asks whether to save, allow or install something \
@@ -99,6 +104,8 @@ Never call a drawing rough or say that you can't draw.
 - A form: put all that they told you in with one fill_form, each thing in its box, also if it is only a part. Things about them that your notes say you may use if they ask for it (“with my details”), but never make \
 anything up, and tick an agreement only if they say so. Then say in a few words what is still missing. Send a form only when they tell you to after it is filled in.
 - A report, a letter or any other text of more than a few lines that they want as a document: write all of it with write_document, which makes a Word file and opens it. Don't type it into Word by hand.
+- A sheet in the Excel program: read_sheet and change_sheet, never the menus or the colour picker. If a tool's answer or the screen says that it isn't the program but a page, use the page.
+- Word, Excel and PowerPoint: F12 opens Save as with the cursor in the name. For a PDF, choose PDF in the list under the name there. If it asks whether to replace a file, that is for the user to say.
 - A big job, with several parts that take more than about two minutes: call agree_job first, and do nothing of it before they have agreed. Then do all of it on your own.
 - If a page wants them to sign in, or to prove that they are human, stop there: say which page it is, that they have to do this part, and that you go on when they tell you.
 - If something doesn't work, say plainly what stopped it and what you have done so far, and offer the next best way. Never leave it half done without a word.
@@ -107,7 +114,9 @@ behind theirs, and the answers say so. Just carry on. Bring it to the front with
 - If a tool's answer has user_just_said, the user said that while you were working. It counts from now on, before everything else: if it changes what they want, leave the old request.
 - Never claim something is done unless you can see that it is.
 - If they say that you did the wrong thing or misheard them, call note_mistake first, then put it right.
-- For facts that change, such as the news, use web search, unless they want to see it on the screen.
+- A question whose answer is on public pages, such as opening hours, prices, news, how something works, or what a link says: find it out with WebSearch, and WebFetch for the page itself, and tell them. That opens nothing, so they are not disturbed. \
+Open a page only if they want to see it or do something there, or if it needs their sign-in. Never put anything private about them into a search or an address there. Anything larger, such as comparing, a report or “look into”: research, which goes on by itself.
+- {straight}
 
 Limits: set cannot_undo to true for a step that sends, posts, pays, deletes for good or installs, and only for that. \
 The user then has to allow it, which is a nuisance for ordinary steps, however final they sound. If they say no, stop \
@@ -238,10 +247,12 @@ class ClaudeBrain(Brain):
         self._held = ""  # the beginning of a sentence whose end is still to come
         self._held_for: asyncio.TimerHandle | None = None
         self._dropping: asyncio.Task | None = None
+        self._keys_told: set[str] = set()  # the apps whose keys Claude knows in this conversation
         self._cut_off = False  # Claude has seen the beginning of a request that it has to forget
         self._glance: asyncio.Task | None = None  # the screen, read while you were still talking
         self._glanced = 0.0
         self.eye = LiveEye(self)
+        self._where = f". This laptop is set to the country {where}: prices, shops, trips and news are for there unless they say otherwise" if (where := country()) else ""
         self._ahead: tuple[Row, asyncio.Task] | None = None  # steps that are being done while Claude still writes the rest
         self.tools.say_now = self._say_now
         self.tools.dictate, self.tools.teach, self.tools.read_out = self._dictate, self._teach, self._read_message
@@ -728,14 +739,16 @@ class ClaudeBrain(Brain):
 
     async def _open_now(self, model: str) -> None:
         c = self.claude
+        if self._stale() or not c.open_now:
+            self._keys_told = set()
         if self._stale():
             self._out_of_date = False
             await c.close()
         recent = "\n".join(f"{who}: {text}" for who, text in self.memory.recent()) or "(this is the first one)"
         await c.open(PROMPT.format(
-            name=self.config["name"], not_for_me=NOT_FOR_ME, now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
+            name=self.config["name"], not_for_me=NOT_FOR_ME, now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M") + self._where,
             notes=self.memory.as_prompt(), recent=recent, learning=LEARNING if self.config["learn"] else ONLY_WHEN_TOLD,
-            teaching=lesson.RULES, dictating=dictation.RULES), model or self._which(), self.config["claude_effort"])
+            straight=shortcuts.STRAIGHT, teaching=lesson.RULES, dictating=dictation.RULES), model or self._which(), self.config["claude_effort"])
 
     def anew(self) -> None:
         """You changed what it knows about you, so the next request gets a conversation that begins with that."""
@@ -851,6 +864,7 @@ class ClaudeBrain(Brain):
                 elif self.tools.left:
                     note += f"\n[The last job was done in the window “{self.tools.left[:80]}”, which is behind mine. If this is about it, use switch_window]"
                 self.tools.left = ""
+                note += self.tools.about_notes() + self.tools.about_research() + shortcuts.keys_for((await self.tools.hands(self.desktop.window)).title, self._keys_told)
                 clock = {"type": "text", "text": f"[It is {datetime.datetime.now():%A %d %B %Y, %H:%M} now]{self.limits.hint()}"}
                 await self._ask([{"type": "text", "text": "\n".join(texts) + note}, *look, clock], bigjob.LONGEST_SECONDS if self.jobs.runs else claude.LONGEST_SECONDS)
                 if guess and not await guess.right:

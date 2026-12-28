@@ -55,7 +55,10 @@ _NEEDS = r"(?:(?:open|type|write|search|look|click|tap|select|switch|go|find|sho
 _SURELY = re.compile(rf"{_LEAD}{_NEEDS}|(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|jellivo|nova) )*(?:can|could|will|would) you|{_LEAD}i (?:want|said|mean|need)(?: you)?(?: to)?|"
                      r"(?:.* )?(?:the|an?|my|your|and|or|because|between|called|named)", re.I)
 _MAYBE = re.compile(r".* (?:to|in|on|at|of|for|from|with|into|before|after|than|then|like|if|but|is|are|as|about|until|by)", re.I)
-_CLOSED = re.compile(r".*\b(?:what|who|whose|where|which|how|when)\b.*|.*\b(?:turn|turned|switch|switched|log|logged|sign|signed|zoom|go|come|keep|carry|move|hold|plug|check|stay|lock|leave|put|play)\b(?: \w+){0,4} (?:in|on)", re.I)
+_CLOSED = re.compile(r".*\b(?:what|who|whose|where|which|how|when)\b.*|.*\b(?:turn|turned|switch|switched|log|logged|sign|signed|zoom|go|come|keep|carry|move|hold|plug|check|stay|lock|leave|put|play)\b(?: \w+){0,4} (?:in|on)|"
+                     # "go back to the page before", "have I seen this before", "is the wifi on", and "the dentist is at three, remind me an hour before"
+                     r".*\b(?:page|day|night|week|month|year|one|like|as|than) before|(?:have|has|did|was|were)\b.* before|(?:is|are) .+ on|"
+                     r".*\b(?:at|on|i have|i've|there's|there is|tomorrow|today|tonight)\b.* (?:remind|tell|wake|call|warn) me .*\b(?:seconds?|minutes?|hours?|days?|weeks?) (?:before|after)", re.I)
 _AWAY = re.compile(r"\W*(?:no|nope|not|sorry|i mean|i said|never ?mind|forget it|stop|cancel|wait|leave it)\b", re.I)
 _VERBS = r"(?:open|close|type|write|search|look|click|double click|right click|tap|select|switch|go|find|show|remind|tell|ask|rename|put|draw|play|pause|scroll|minimi[sz]e|maximi[sz]e|copy|paste|send|delete|full screen|exit|stop|press)"
 _BEGINS = re.compile(rf"{_LEAD}({_VERBS})\b", re.I)

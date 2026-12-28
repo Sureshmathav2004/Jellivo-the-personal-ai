@@ -45,27 +45,31 @@ def _open(rate: int):
     """A copy of what goes to the speakers or headphones that are in use now. Windows changes it to our format itself."""
     import comtypes
 
-    from .sound import output_device
+    from .sound import name_of, output_device
 
     Client, Capture = _interfaces()
-    client = output_device().Activate(Client._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(Client)
+    device = output_device()
+    client = device.Activate(Client._iid_, comtypes.CLSCTX_ALL, None).QueryInterface(Client)
     loopback, convert, good_quality, a_fifth_of_a_second = 0x00020000, 0x80000000, 0x08000000, 2_000_000
     wanted = Format(1, 1, rate, rate * 2, 2, 16, 0)
     client.Initialize(0, loopback | convert | good_quality, a_fifth_of_a_second, 0, ctypes.byref(wanted), None)
     capture = client.GetService(Capture._iid_).QueryInterface(Capture)
     client.Start()
-    return client, capture
+    return client, capture, name_of(device)
 
 
 def _listen(deliver: Callable[[bytes], None], failed: Callable[[str], None], stop: threading.Event, rate: int, silence_too: bool) -> None:
     import comtypes
 
+    from .sound import name_of, output_device
+
     comtypes.CoInitializeEx(sys.coinit_flags)
     troubles, silent, size = 0, 2, rate // 25 * 2  # 40 ms
     while not stop.is_set():
         try:
-            client, capture = _open(rate)
+            client, capture, device = _open(rate)
             got, opened = bytearray(), time.monotonic()
+            looked = opened
             while not stop.wait(0.02):
                 while capture.GetNextPacketSize():
                     data, frames, flags, *_ = capture.GetBuffer()
@@ -78,9 +82,14 @@ def _listen(deliver: Callable[[bytes], None], failed: Callable[[str], None], sto
                         deliver(packet)
                 if time.monotonic() - opened > 5:
                     troubles = 0
+                if time.monotonic() - looked > 2:
+                    looked = time.monotonic()
+                    if device and name_of(output_device()) not in (device, ""):
+                        break  # headphones were plugged in, and the speakers are still there: they only play nothing any more
             client.Stop()
-        except (OSError, comtypes.COMError) as error:  # headphones plugged in or out: the sound goes somewhere else now
+        except Exception as error:  # mostly headphones plugged in or out: the sound goes somewhere else now. Whatever it is, it is tried again and never ends in silence
             troubles += 1
+            print("laptop sound:", type(error).__name__, error)
             if troubles > 5:
                 return failed(str(error))
             stop.wait(0.5)

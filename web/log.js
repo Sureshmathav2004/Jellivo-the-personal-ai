@@ -11,7 +11,7 @@ const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeri
 const EVERY = { day: 'Every day', weekday: 'Every weekday', week: 'Every week' };
 
 export function welcome(m, app) {
-  pushKey = m.push_key; $('read-reminders').checked = m.read_reminders;
+  pushKey = m.push_key; $('read-reminders').checked = m.read_reminders; $('ask-meetings').checked = m.ask_meetings;
   reminders(m); town(m);
   if (m.role === 'phone') showPush(app);
 }
@@ -20,6 +20,7 @@ export function start(sender) {
   $('open-log').onclick = () => { send({ t: 'history' }); $('log').showModal(); };
   $('log').onclick = (e) => { if (e.target === $('log')) $('log').close(); };
   for (const r of document.getElementsByName('which')) r.onchange = () => { for (const name of ['reminders', 'history', 'wrong']) $(`in-${name}`).hidden = name !== r.value; };
+  $('ask-meetings').onchange = ({ target }) => send({ t: 'ask_meetings', on: target.checked });
   $('read-reminders').onchange = ({ target }) => send({ t: 'read_reminders', on: target.checked });
   $('town-form').onsubmit = (e) => { e.preventDefault(); $('town-note').textContent = 'Looking for it…'; send({ t: 'town', town: $('town').value }); if (!$('town').value.trim()) $('town-note').textContent = ''; };
   $('push').onchange = ({ target }) => (target.checked ? turnOn() : turnOff());
@@ -32,7 +33,11 @@ export function start(sender) {
 }
 
 // ---- reminders ---------------------------------------------------------------
-export function reminders({ reminders: list, watches }) {
+export function reminders({ reminders: list, watches, meetings = [] }) {
+  $('in-meetings').hidden = !meetings.length;
+  $('meetings').replaceChildren(...meetings.map((r) => make('li', {},
+    make('div', {}, make('b', { textContent: r.title }), make('small', { textContent: `${EVERY[r.every] ? `${EVERY[r.every]}, next ` : ''}${EVERY[r.every] ? day(r.at).toLowerCase() : day(r.at)} at ${clock(r.at)}, notes in ${r.notes_in === 'word' ? 'Word' : 'Notepad'}` })),
+    button('Cancel', () => send({ t: 'meeting_cancel', id: r.id }), 'quiet'))));
   $('reminders').replaceChildren(...list.map((r) => make('li', {},
     make('div', {}, make('b', { textContent: r.text }), make('small', { textContent: `${EVERY[r.every] ? `${EVERY[r.every]}, next ` : ''}${EVERY[r.every] ? day(r.at).toLowerCase() : day(r.at)} at ${clock(r.at)}` })),
     button('Cancel', () => send({ t: 'remind_cancel', id: r.id }), 'quiet'))));

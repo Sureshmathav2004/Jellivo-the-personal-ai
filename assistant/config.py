@@ -45,6 +45,7 @@ DEFAULTS = {
     "only_me": False,  # it listens to nobody else, once it knows your voice
     "hey": True,  # it hears its name on the laptop while nobody talks to it, and begins to listen
     "read_reminders": True,  # the laptop reads them out
+    "ask_meetings": True,  # it asks you a minute before it joins a meeting that you planned
 }
 
 

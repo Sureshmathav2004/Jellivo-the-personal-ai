@@ -132,8 +132,8 @@ class Conversation:
             self.size, self.used, self._counted = 0, time.monotonic(), 0.0
             self.process = await asyncio.create_subprocess_exec(
                 path, "-p", "--model", model, "--effort", effort, "--input-format", "stream-json", "--output-format", "stream-json",
-                "--verbose", "--include-partial-messages", "--restricted", "--tools", "WebSearch", "--strict-mcp-config",
-                "--mcp-config", str(servers), "--allowedTools", "mcp__laptop,WebSearch", "--permission-mode", "dontAsk",
+                "--verbose", "--include-partial-messages", "--restricted", "--tools", "WebSearch,WebFetch", "--strict-mcp-config",
+                "--mcp-config", str(servers), "--allowedTools", "mcp__laptop,WebSearch,WebFetch", "--permission-mode", "dontAsk",
                 "--permission-prompts", "none", "--no-session-persistence", "--disable-slash-commands",
                 "--system-prompt-file", str(prompt), cwd=self.folder.name, env=surroundings(), stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, limit=1 << 26, **QUIET)

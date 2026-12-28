@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from typing import Callable
 from urllib.parse import quote_plus
 
-from . import coders, copied, dictation, lecture, lesson, limits, reminders, room, watch
+from . import coders, copied, desks, dictation, lecture, lesson, limits, pc, reminders, room, shortcuts, watch
 from .desktop import BROWSERS, TERMINALS, Desktop, browser_called, plain
 from .heed import tidy
 from .tools import Tools
@@ -218,18 +218,24 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (limits.ASKED, lambda: Command("claude_limit", {}, spoken=True)),
     (watch.ASKED, lambda: Command("tell_when_done", {"how": "download"}, spoken=True)),
     (lecture.BEGIN, lambda: Command("take_notes", {}, spoken=True)),
+    (lecture.WORDS, lambda: Command("take_notes", {"every_word": True}, spoken=True)),
+    (lecture.SO_FAR, lambda: Command("take_notes", {"so_far": True}, spoken=True)),
     (lecture.END, lambda: Command("stop_notes", {}, spoken=True)),
+    (lecture.MAKE, lambda: Command("make_notes", {}, spoken=True)),
     (coders.ASKED, lambda: Command("tell_when_claude_done", {}, spoken=True)),
     (r"what are you (?:watching|waiting for|keeping an eye on)", lambda: Command("watches", {}, spoken=True)),
     (lesson.WATCH_ME, lambda: Command("watch_me", {}, spoken=True)),
     (lesson.LEARN, learn),
     (r"redo", lambda: press("ctrl+y", not_in_terminal)),
     (r"select (?:all|everything)", lambda: press("ctrl+a", not_in_terminal)),
-    (r"copy", lambda: press("ctrl+c", not_in_terminal, shows=False)),
+    (r"copy(?: this)?", lambda: press("ctrl+c", not_in_terminal, shows=False)),
     (r"paste(?: it| that)?(?: here)?", lambda: press("ctrl+v", writing)),
     (r"save(?: it| this| (?:the|this) (?:file|document))?", lambda: press("ctrl+s", in_document, shows=False)),
     (r"(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all(?: the)?(?: windows)?))", lambda: press("cmd+m", shows=False)),
     (r"minimi[sz]e(?: (?:the |this |that |my )?(.+?)(?: (?:window|screen|app))?(?: (?:also|too|as well))?)?", minimize),
+    (r"(?:print|print out)(?: (?:this|it|that|the (?:page|document|file|letter|sheet)|this (?:page|document|file|letter|sheet)))?(?: out| for me)*|i (?:need|want) (?:this|it) (?:on paper|printed(?: out)?)|(?:put|get) (?:this|it) on paper", lambda: press("ctrl+p", lambda d: in_browser(d) or in_document(d))),
+    (r"maximi[sz]e(?: (?:(?:this|the|it|that)(?: (?:window|app|screen))?|window))?|make (?:this|the) window (?:bigger|larger|full(?: size)?)", lambda: Command("arrange_windows", {"windows": [{"app": "this", "place": "full"}]})),
+    (r"maximi[sz]e (?:the |my )?(.+?)(?: (?:window|app))?", lambda name: Command("arrange_windows", {"windows": [{"app": name, "place": "full"}]})),
     (r"(?:press|hit) (?:the )?(.+)", keys),
     (r"(?:show|give) (?:me )?(?:the |all )?(?:numbers|labels)(?: again)?|number (?:the |all )?(?:buttons|controls|everything)", lambda: Command("show_numbers", {})),
     (r"(?:hide|remove) (?:the )?(?:numbers|labels)", lambda: Command("hide_numbers", {})),
@@ -240,6 +246,9 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (rf"(louder|quieter){SIZE}", louder),
     (r"(?:(?:set|turn|put) )?(?:the )?volume (?:to |at )?(\d{1,3}) ?(?:%|percent)?",
      lambda level: sound("set", early=False, volume=int(level)) if int(level) <= 100 else None),
+    (r"(?:(?:set|turn|put) )?(?:the )?(?:volume|sound) (?:to |at |up to |down to |all the way )?(?:the )?(full|max|maximum|half|minimum|lowest|highest)|turn (?:the )?(?:volume|sound) all the way (up|down)",
+     lambda how, way: sound("set", early=False, volume={"half": 50, "minimum": 5, "lowest": 5, "down": 5}.get(how or way, 100))),
+    (rf"turn (?:it|this|that|the music|the video) (up|down){SIZE}", louder),
     (r"(mute|unmute)(?: (?:it|the sound|the laptop))?", lambda what: sound(what)),
     (rf"pause{MUSIC}(?: it)?", lambda: sound("pause")),
     (rf"(?:play|resume|unpause|continue|resume playing){MUSIC}", lambda: sound("play", early=False)),
@@ -273,16 +282,36 @@ TYPE = re.compile(r"(?:please |now |and )?type (?:in |out )?(.+?)( (?:and|then|a
 def understand(text: str) -> Command | None:
     """What to do, if it takes no thinking."""
     said = tidy(text.replace("’", "'"))
-    if (found := TYPE.fullmatch(text.strip())) and not re.fullmatch(dictation.START, said) and len(found[1].split()) <= 8 and not NOT_LITERAL.search(found[1]):
+    if (found := TYPE.fullmatch(text.strip())) and not re.fullmatch(dictation.START, said) and len(found[1].split()) <= 8 and not NOT_LITERAL.search(found[1]) and not re.fullmatch(f"{lecture.WORDS}|{lecture.SO_FAR}", said):
         return Command("type_text", {"text": found[1], **({"press_enter": True} if found[2] else {})}, writing)
     if which := copied.asked(said):
         return Command("paste_copied", which, writing)
+    if which := pc.wanted(said):
+        return Command("pc", which, spoken=which["what"] != "page")
+    if which := desks.wanted(said):
+        return Command("desktops", which)
+    if re.fullmatch(desks.SWAP, said):
+        return Command("arrange_windows", {"swap": True})
+    if places := desks.sides(said):
+        return Command("arrange_windows", {"windows": places})
+    if reminders.LIST.fullmatch(text.replace("’", "'")):
+        return Command("reminders", {}, spoken=True)
+    if reminders.CANCEL.fullmatch(text.replace("’", "'")):
+        return Command("cancel_reminder", {"said": text}, spoken=True)
     if reminder := reminders.understood(text):
         return Command("remind", reminder, spoken=True)
+    if there := shortcuts.fresh(said):
+        return Command("open_url", {"url": there})
     for pattern, make in RULES:
         if found := pattern.fullmatch(said):
             if command := make(*found.groups()):
                 return command
+    if there := shortcuts.address(said):
+        return Command("open_url", {"url": there})
+    if (found := shortcuts.PLAIN.fullmatch(said)) and not shortcuts.MORE.search(said) and found["words"] not in shortcuts.VAGUE:
+        return Command("search_here", {"words": found["words"]}, in_browser)
+    if shortcuts.STOP.fullmatch(said):
+        return Command("research", {"stop": True}, spoken=True)
     return None
 
 
@@ -301,7 +330,7 @@ def may_begin(text: str) -> bool:
     return not first or len(first) < 5 and first[0] in (
         "scroll", "page", "go", "jump", "next", "previous", "switch", "move", "tab", "new", "close", "reopen", "back", "refresh", "reload",
         "zoom", "reset", "undo", "redo", "select", "copy", "paste", "save", "minimize", "minimise", "press", "hit", "turn", "volume",
-        "louder", "quieter", "mute", "unmute", "pause", "play", "resume", "skip", "again", "more", "type", "remind", "snooze", "good", "take", "dictate", "watch", "full", "fullscreen", "exit", "leave", "subtitles", "captions")
+        "louder", "quieter", "mute", "unmute", "pause", "play", "resume", "skip", "again", "more", "type", "put", "split", "swap", "create", "remind", "snooze", "good", "take", "dictate", "watch", "full", "fullscreen", "exit", "leave", "subtitles", "captions")
 
 
 class Instant:
@@ -339,16 +368,28 @@ class Instant:
             if not (found := await self._what_to_open(**args)):
                 return False, ""
             tool, args = found
+        elif tool == "arrange_windows" and args.get("swap") and not self.tools.arranged_lately():  # then "switch it" is about something else
+            return False, ""
         elif tool == "minimize_window" and args["title"]:
             if not (title := await self._what_is_called(args["title"])):
                 return False, ""
             args = {"title": title}
         elif tool == "close_apps" and not (args := await self._what_to_close(**args)):
             return False, ""
+        elif tool == "search_here":  # "search for jazz" on YouTube is meant there, and in Word or a folder it is no search on the web
+            if (front := await self.tools.hands(self.tools.desktop.window)).process not in BROWSERS:
+                return False, ""
+            tool, args = "open_url", {"url": shortcuts.search_from(front.title, args["words"])}
+        elif tool == "research" and not any(s["state"] in ("waits", "runs") for s in self.tools._studies()):
+            return False, ""
         elif tool == "learn":
             if len(self.tools.last_done()) > 1:  # it has just done something itself: the AI knows best which steps those were
                 return False, ""
             tool, args = "watch_me", args
+        elif tool == "cancel_reminder":
+            if (number := reminders.which(args["said"], self.tools.memory.reminders())) is None:
+                return False, ""
+            tool, args = "reminders", {"cancel": number}
         elif tool == "click" and not (args := await self._what_to_click(**args)):
             return False, ""
         elif tool == "run_routine":  # like any request of yours, it may ask for a tap on Allow
@@ -380,6 +421,8 @@ class Instant:
                 return False, f"\n[Done already, without you: {result['result']}. Do it again only if you can see that it is needed]"
         if command.then:
             return True, result["result"]
+        if tool == "arrange_windows" and ". But " in result["result"] or tool == "desktops" and args["action"] in ("show", "close"):
+            note = result["result"]
         if tool == "close_apps":
             how = result["result"]
             if not re.fullmatch(r"(?:(?:^|\. )[^.]+ (?:is closed|is still open: it asks whether to save\. That is up to them))+", how):

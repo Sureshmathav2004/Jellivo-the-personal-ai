@@ -15,7 +15,8 @@ WINDOWS = sys.platform == "win32"
 if WINDOWS:
     import ctypes
 
-IN_FRONT_ONLY = "that only works in the window in front, and they are working in another one now. Find another way, or use switch_window with show if there is none"
+IN_FRONT_ONLY = ("that needs their mouse or keyboard, and they are working in another window now, so nothing was done. Find another way. If there is none, never take over by yourself: stop here, "
+                 "say in one sentence what is done and what is left, and ask whether you may come to the front for it. Only after their yes, use switch_window with show and go on")
 FAR = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E}  # keys that a keyboard has twice: Page Up and Down, End, Home, the arrows, Insert, Delete
 HELD = {"ctrl": (0x11, 0xA2), "shift": (0x10, 0xA0)}
 NOTCH = 100  # how far a page goes with one notch of the wheel

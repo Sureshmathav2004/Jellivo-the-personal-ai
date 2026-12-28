@@ -1085,6 +1085,10 @@ class Desktop(Backstage):
     def open_window(self, title: str) -> tuple[int, str]:
         hit = next(((h, t) for h, t in self.windows() if title.lower() in t.lower()), None)
         if not hit:
+            from .desks import elsewhere
+
+            hit = next(((h, t) for h, t in elsewhere(self) if title.lower() in t.lower()), None)  # Windows goes to its desktop by itself
+        if not hit:
             raise LookupError(f"no open window called {title!r}. Open: " + "; ".join(t for _, t in self.windows()[:12]))
         return hit
 

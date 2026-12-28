@@ -6,11 +6,16 @@ import asyncio
 import re
 import time
 
+from .backstage import IN_FRONT_ONLY
 from .desktop import BROWSERS, Window
 
 QUIETLY = re.compile(r"\b(?:in|on) (?:the )?background\b|\bbehind my (?:window|work)|\bwithout (?:disturbing|interrupting|bothering) me\b|"
                      r"\bwhile i(?:['’]m| am)? (?:work|keep|carry|go on|write|writing|typing|working|busy)", re.I)
-APART = {"write_message", "read_messages", "send_off", "ask_claude_app"}  # these find their window themselves
+APART = {"write_message", "read_messages", "send_off", "ask_claude_app", "join_meeting", "leave_meeting", "arrange_windows", "desktops", "pc"}  # these find their window themselves
+TAKES_MOUSE = {"copy_picture", "draw", "drag"}  # these can't be done behind your window
+
+
+SHOW = re.compile(r"\b(?:show|bring (?:it|that|them)|in front|take over|use my mouse)\b", re.I)  # you want to see it
 
 
 class Behind:
@@ -53,9 +58,17 @@ class Onward(Behind):
     left = ""  # the window in which the last job was done behind yours
     _began = _acted = 0.0  # the request, and its last step
     _place = 0  # the window of that step
+    _only_front = 0  # the job's window, when it lies behind yours and can only be used in front
+    _may_come = -1  # the request in which it wasn't said that it may take over your screen
+    request = 0
+
+    def _may_take_over(self) -> bool:
+        """A job in the background never takes your mouse or puts itself in front of you. It asks, and your next words are the answer."""
+        return self.request != self._may_come or not self._out_of_the_way()
 
     def begin_job(self, text: str) -> None:
         self.quietly, self._began, self._acted, self._place = bool(QUIETLY.search(text)), time.monotonic(), time.monotonic(), 0
+        self._only_front, self._may_come = 0, -1 if SHOW.search(text) else self.request
 
     async def end_job(self) -> None:
         d = self.desktop
@@ -70,7 +83,7 @@ class Onward(Behind):
         d = self.desktop
         return d.own_pointer and not self._quick and bool(d.at_work or self.quietly or d.moved_on > self._began > 0 and (not d.moved_to or d.moved_to != self._place))
 
-    async def _follow(self) -> None:
+    async def _follow(self, acting: bool = True) -> None:
         """If you have gone to another window since the last step, the job stays in its own, behind yours."""
         d = self.desktop
         if d.at_work:
@@ -78,6 +91,11 @@ class Onward(Behind):
                 await self.hands(d.come_out)
                 raise LookupError("the window in which you were working behind theirs was closed. Look at the screen, or open it again")
             return await self.hands(d.stay_behind)
+        if self._only_front and not self._quick:
+            if (await self.hands(d.in_front)).handle == self._only_front or not await self.hands(d.still_open, self._only_front):
+                self._only_front = 0
+            elif acting:
+                raise RuntimeError(IN_FRONT_ONLY)
         if not self._place or d.moved_on <= self._acted or self._quick or not d.own_pointer:
             return
         now, place = await self.hands(d.in_front), self._place
@@ -85,11 +103,15 @@ class Onward(Behind):
             return
         if await self.hands(d.works_behind, place):
             await self._go_behind(place)
+        elif not self._may_take_over():
+            self._only_front = place
+            if acting:
+                raise RuntimeError(IN_FRONT_ONLY)
 
     async def _go_behind(self, window: int) -> None:
         d = self.desktop
         await self.hands(d.go_behind, window)
-        self._front, self._place = await self.hands(d.window), window
+        self._front, self._place, self._only_front = await self.hands(d.window), window, 0
         self.notify({"t": "status", "state": "working", "detail": "Going on behind your window"})
 
     async def _resume(self, window: int) -> None:
@@ -115,6 +137,9 @@ class Onward(Behind):
         if new and await self.hands(d.works_behind, new):
             await self._back_to(yours, new)
             await self._go_behind(new)
+        elif new and not self._may_take_over():
+            await self._back_to(yours, new)
+            self._only_front = new
         elif not new:
             await self._resume(job)
         return changed

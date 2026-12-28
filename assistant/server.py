@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from . import agent, autostart, connect_phone, heed, notice, push, reminders, voice, workload
+from . import agent, autostart, connect_phone, heed, meetings, notice, push, reminders, voice, workload
 from .aside import Aside
 from .brain import STOP, Brain
 from .claude import Toolbox
@@ -89,6 +89,7 @@ class Server:
         self.ears = Ears(lambda: [c for c in self.clients if c.hears])
         self.aside = Aside(lambda *what: self.desktop.creature and self.desktop.creature.note(*what), config["name"])
         self.aside.lent = lambda page: self.ears.page is page
+        self._going: set[int] = set()  # meetings that it is asking you about, or joining
         self.lecture = Lecture(config.data, lambda text: self.tell_everywhere_here(text), lambda: self.later(self.lecture_over()))
         self.open_window: Callable[[bool], None] = lambda talk=False: None  # Jellivo's own window, and begin to listen
         self._opened = -60.0
@@ -134,6 +135,7 @@ class Server:
         brain.job_over = self.job_over
         brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Jellivo, yes” or “no”".replace("Jellivo", self.config["name"])
         brain.tools.lecture = self.lecture
+        brain.tools.announce = self.research_over
         brain.stays = lambda: bool(self.speaker and self.speaker.role == "laptop")
         brain.tools.rung, brain.tools.answer_reminder = lambda: [c["text"] for c in self.ringing.values()], self.answer_reminder
         brain.tools.not_me = lambda: self.own.not_me() if self.guarded else ""
@@ -470,6 +472,7 @@ class Server:
         await self._loud_again() if WINDOWS else None
         self.ears.close()
         self.lecture.end()
+        self.brain.tools.stop_research()
         self.aside.close()
         await self.brain.close()
         for client in list(self.clients):
@@ -540,6 +543,10 @@ class Server:
                 now = time.time()  # the clock on the wall, because the laptop may have been asleep
                 for reminder in self.memory.reminders(now):
                     self.ring(reminder, now)
+                for plan in self.memory.meetings(now + meetings.EARLY_SECONDS):
+                    if plan["id"] not in self._going:
+                        self._going.add(plan["id"])
+                        self.later(self.go_to_meeting(plan))
                 self.stay_awake()
                 self.watch_the_limit()
             except Exception as error:
@@ -558,6 +565,32 @@ class Server:
         self.memory.rang = text
         self.memory.log(RANG, f"reminded you: {text}")
         self.tell_everywhere(number, text, note, f"Reminder: {text}.")
+
+    async def go_to_meeting(self, plan: dict) -> None:
+        """A minute before it begins: ask you, join it, and say how that went."""
+        title, tools, begins = plan["title"], self.brain.tools, reminders.spoken(plan["at"]).partition(" at ")[2]
+        try:
+            if time.time() - plan["at"] > meetings.LATE_MINUTES * 60:
+                return self.tell_everywhere_here(f"You had “{title}” at {begins}, but the laptop was off or asleep, so I didn’t join.")
+            if self.config["ask_meetings"]:
+                self.later(self.on_windows(title, f"It begins at {begins}. Shall I join and take notes?"))
+                await tools.approve(f"Join “{title}” and take notes?", f"It begins at {begins}. Microphone and camera stay off. Please tell the others that notes are taken.", meetings.ANSWER_SECONDS)
+            if self.desktop.locked:
+                return self.tell_everywhere_here(f"I couldn’t join “{title}”, because the laptop is locked. Unlock it, and say “join the meeting”.")
+            self.tell_everywhere_here((await tools.keep_appointment(plan))["result"])
+        except PermissionError as error:
+            if "in time" in str(error):
+                self.tell_everywhere_here(f"I didn’t join “{title}”, because you didn’t answer.")
+        except Exception as error:
+            print("meeting:", type(error).__name__, error)
+            self.tell_everywhere_here(f"I couldn’t join “{title}”: {str(error)[:200]}")
+        finally:
+            if plan["every"]:
+                self.memory.move_meeting(plan["id"], reminders.following(plan["at"], plan["every"], time.time() + meetings.EARLY_SECONDS))
+            elif time.time() - plan["at"] > meetings.LATE_MINUTES * 60 or not self.desktop.locked:
+                self.memory.cancel_meeting(plan["id"])
+            self._going.discard(plan["id"])
+            tools.show_reminders()
 
     async def watch_things(self) -> None:
         """What you want to be told about when it is done."""
@@ -636,6 +669,14 @@ class Server:
         if away() >= AWAY_SECONDS:
             self.job_over(news.title, news.text)
 
+    def research_over(self, title: str, note: str) -> None:
+        """You asked for this, but you are doing something else now: it is shown, and never read out."""
+        self.memory.log(RANG, f"told you: {title}")
+        self.broadcast({"t": "note", "text": f"{title}. {note}"})
+        self.later(self.on_windows(title, note, quiet=True))
+        if away() >= AWAY_SECONDS:
+            self.job_over(title, note)
+
     def job_over(self, title: str, note: str) -> None:
         """A big job took a while, so you may have gone away meanwhile."""
         for phone in self.memory.phones():
@@ -689,7 +730,7 @@ class Server:
         """No falling asleep while a phone is connected, while something is being watched, or while plugged in with a reminder ahead."""
         busy = any(c.role == "phone" for c in self.clients)
         waiting = not busy and (bool(self.memory.watches()) or self.lecture.on)
-        if waiting or not busy and self.memory.reminders(time.time() + AWAKE_SECONDS):
+        if waiting or not busy and (self.memory.reminders(time.time() + AWAKE_SECONDS) or self.memory.meetings(time.time() + AWAKE_SECONDS)):
             import psutil
 
             battery = psutil.sensors_battery()
@@ -756,7 +797,7 @@ class Server:
                      "has_key": bool(self.config.api_key()), "mind": self.config["mind"], "agent_command": self.config["agent_command"], "phone_app": self.config["phone_app"], "claude_model": self.config["claude_model"],
                      "own_pointer": bool(self.config["own_pointer"]), "creature": self.config["creature"], "notes": self.memory.notes(),
                      "hotkey": self.config["hotkey"], "hotkey_free": self.shortcut_free, "autostart": autostart.is_on(),
-                     "hey": self.hey(), "routines": self.memory.routines(), "reminders": self.memory.reminders(), "town": self.config["town"],
+                     "hey": self.hey(), "routines": self.memory.routines(), "reminders": self.memory.reminders(), "meetings": self.memory.meetings(), "ask_meetings": bool(self.config["ask_meetings"]), "town": self.config["town"],
                      "watches": [{"id": w["id"], "what": w["what"]} for w in self.memory.watches()],
                      "habits": self.memory.habits(), "ways": self.brain.tools.ways.listed(), "learn": bool(self.config["learn"]), "copies": bool(self.config["copies"]), "coders": bool(self.config["coders"]), "doing": getattr(self.brain, "doing", ""),
                      "read_reminders": bool(self.config["read_reminders"]), "my_voice": self.my_voice(),
@@ -953,6 +994,11 @@ class Server:
         elif kind == "remind_cancel":
             self.memory.cancel_reminder(int(m["id"]))
             tools.show_reminders()
+        elif kind == "meeting_cancel":
+            tools._unplan(int(m["id"]))
+        elif kind == "ask_meetings":
+            self.config.values["ask_meetings"] = m["on"] is True
+            self.config.save()
         elif kind == "ring_done":
             await self.ring_done(int(m["id"]), bool(m.get("later")))
         elif kind == "read_reminders":

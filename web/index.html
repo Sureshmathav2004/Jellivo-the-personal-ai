@@ -216,9 +216,11 @@
   </div>
   <section id="in-reminders">
     <ul id="reminders" class="list"></ul>
+    <div id="in-meetings"><h3>Meetings I’ll join</h3><ul id="meetings" class="list"></ul></div>
     <div id="in-watches"><h3>I’m keeping an eye on</h3><ul id="watches" class="list"></ul></div>
     <p>They ring if the laptop is on and awake, also when it is locked. If it is asleep, they come when it wakes. While it is plugged in, it stays awake for a reminder in the next 12 hours, unless you close the lid.</p>
     <label class="switch"><span>The laptop reads them out</span><input type="checkbox" id="read-reminders" role="switch"></label>
+    <label class="switch"><span>Ask me before I join a meeting</span><input type="checkbox" id="ask-meetings" role="switch"></label>
   </section>
   <section id="in-history" hidden>
     <p>What you asked and what I did, for the last 90 days. It stays on the laptop.</p>
@@ -232,6 +234,6 @@
     <button class="wipe" data-wipe="forget_wrong">Delete the whole list</button>
   </section>
 </dialog>
-<script type="module" src="app.js?24"></script>
+<script type="module" src="app.js?25"></script>
 </body>
 </html>

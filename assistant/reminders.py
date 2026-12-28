@@ -16,8 +16,30 @@ CLOCK = re.compile(rf"(?:at |for )?(?:(half past|quarter past|quarter to) )?(?:(
                    r"(?: ?(a\.?m\.?|p\.?m\.?|o'?clock))?(?: (?:in the (morning|afternoon|evening)|at (night)))?")
 DAY = re.compile(rf"(?:on )?(?:(today|tomorrow|{_any(DAYS)})(?: (morning|afternoon|evening|night))?|(tonight)|(?:this )?(morning|afternoon|evening|night))")
 SOON = re.compile(rf"in (?:(half an hour)|(an hour and a half)|(\d+|{_any(AMOUNTS)}) (and a half )?(second|sec|minute|min|hour|day|week)s?)(?: time)?")
-AGAIN = re.compile(rf"every (day|weekday|week|morning|evening|night|{_any(DAYS)})")
+AGAIN = re.compile(rf"(?:every|each) (day|weekday|week|morning|evening|night|{_any(DAYS)})")
 ASKED = re.compile(r"\W*(?:(?:please|can you|could you|will you|hey|okay|ok|and) )*(?:remind me|(?:set|make|add|create) (?:me )?a reminder)\b[\s,]*(.*?)(?: please)?[\s.!?]*", re.I | re.S)
+TIMER = re.compile(r"\b(?:(?:an?|the) )?((?:\d+|\w+)[ -](?:second|minute|hour)) timer\b", re.I)
+RINGS = re.compile(r"\W*(?:(?:please|can you|could you|hey|okay|ok) )*(?:(?:set|start|make|put on|give me)(?: me)? (?:an? |the )?)?(?:timer (?:for |of )?(.+?)(?: (?:for|to|about) (.+?))?|"
+                   r"(?:wake me(?: up)?|(?:set|make|put on)(?: me)? (?:an? |the )?alarm)(?: for| at)? (.+?))(?: please)?[\s.!?]*", re.I)
+# Other ways to ask for one, and how they would be said plainly. They only count if every word is understood then.
+_start = r"\W*(?:(?:please|can you|could you|hey|okay|ok|and) )*"
+_forget = r"(?:don't|do not|dont) let me forget"
+_need = r"i(?: (?:have|need|want|has)|'ve got| must| should)(?: to)?"
+OTHERWISE = [(re.compile(_start + pattern + r"(?:,? please)?[\s.!?]*", re.I | re.S), plainly) for pattern, plainly in [
+    (r"i (?:need|want|would like|'d like)(?: to have)? (?:a |another )?reminder,? (.+)", r"remind me \1"),
+    (r"(.+?),? i (?:need|want|would like|'d like)(?: to have)? (?:a |another )?reminder,? ((?:for|about|to|of) .+)", r"remind me \1 \2"),
+    (rf"{_forget} (.+)", r"remind me \1"),
+    (rf"(.+?),? {_need} (.+?),? (?:so |and )?(?:{_forget}(?: (?:it|that|about it|about that|this))?|remind me(?: (?:of|about) (?:it|that))?)", r"remind me \1 to \2"),
+    (rf"{_need} (.+?),? (?:so |and )?(?:{_forget}(?: (?:it|that|about it|about that|this))?|remind me(?: (?:of|about) (?:it|that))?)", r"remind me to \1"),
+    (r"(?:tell|text|ping|notify|alert) me ((?!about|what|when|who|how|why|where)(?:.+ )?to .+)", r"remind me \1"),
+    (r"(?:put|set) (?:in |up |on )?(?:a |another )?reminder (.+)", r"remind me \1"),
+    (r"(?:the |my )?([^,]+?),? ((?:every|each) [^,]+),? remind me", r"remind me \2 about \1"),
+    (r"(?:let me know|tell me|call me|shout) (?:when|after|once|in) (.+? (?:seconds?|minutes?|hours?))(?: (?:are|is|have|has)(?: gone)? (?:over|up|past|passed|by|done|gone))?", r"timer for \1")]]
+# About one that is set already
+CANCEL = re.compile(_start + r"(?:(?:cancel|delete|remove|stop|drop|clear|turn off|switch off|forget)(?: about)? (?:the |my |that )?(?:reminder|alarm|timer) (?:about|for|to|of|with|called) (.+?)|(?:cancel|delete|remove|stop|drop|clear|turn off|switch off|forget)(?: about)? (?:the |my |that )?"
+                    r"(.+?) (?:reminder|alarm)|i (?:don't|do not|dont) (?:need|want) (?:the |my |that |a )?(?:(.+?) reminder|reminder (?:about|for|to|of) (.+?))(?: any ?more| any longer| now)?)(?:,? please)?[\s.!?]*", re.I)
+LIST = re.compile(_start + r"(?:what (?:did|do) i (?:want|have|ask|need|asked) (?:you )?to (?:be reminded (?:of|about)|remember|remind me (?:of|about))(?: today)?|(?:what|which) reminders (?:do i have|are (?:there|set|on))(?: set)?|"
+                  r"what (?:have i|did i) (?:set|got) (?:as )?reminders(?: for)?|what are you (?:going to )?remind(?:ing)? me (?:of|about))[\s.!?]*", re.I)
 ABOUT = re.compile(r"(?:to|about|that|for|of)\s+(.+)", re.I | re.S)
 UNFINISHED = re.compile(r".*\b(?:and|or|then|at|by|for|to|on|in|before|after|until|from|the|an?|my|every)", re.I | re.S)
 
@@ -122,8 +144,8 @@ def when(text: str, now: dt.datetime) -> tuple[dt.datetime, str] | None:
         at = next_time(clock, now, day, part)
     elif part:
         at = dt.datetime.combine(day or now.date(), dt.time(*PARTS[part]))
-    else:
-        at = dt.datetime.combine(day, dt.time(9)) if day and day > now.date() else None
+    else:  # "every Monday" and "tomorrow" without an hour: in the morning, and it says so
+        at = dt.datetime.combine(day or now.date(), dt.time(9)) if every or day and day > now.date() else None
     if not at:
         return None
     if every:
@@ -135,6 +157,18 @@ def when(text: str, now: dt.datetime) -> tuple[dt.datetime, str] | None:
 def understood(text: str, now: dt.datetime | None = None) -> dict | None:
     """A whole request such as "remind me at 6 to call mum", if it is plain. Everything else is up to the AI."""
     now = now or dt.datetime.now()
+    if found := _understood(text, now):
+        return found
+    text = text.replace("’", "'")
+    return next((found for pattern, plainly in OTHERWISE if (said := pattern.fullmatch(text)) and (found := _understood(said.expand(plainly), now))), None)
+
+
+def _understood(text: str, now: dt.datetime) -> dict | None:
+    text = TIMER.sub(r"timer for \1s", text)
+    if found := RINGS.fullmatch(" ".join(text.lower().split())):
+        long, about, at = found.groups()
+        time = when(f"in {long}" if long else at if at.startswith(("tomorrow", "every ")) else f"at {at}", now)
+        return plain(about or ("your timer is over" if long else "your alarm"), *time) if time else None
     if not (found := ASKED.fullmatch(text.strip())):
         return None
     words = found[1].split()
@@ -147,6 +181,17 @@ def understood(text: str, now: dt.datetime | None = None) -> dict | None:
             if time := when(" ".join(words[cut:]), now):
                 return plain(" ".join(words[:cut]), *time)
     return None
+
+
+def which(text: str, listed: list[dict]) -> int | None:
+    """The reminder that you want to cancel, by what it is about. Nothing if it isn't plain which one."""
+    if not (found := CANCEL.fullmatch(text.replace("’", "'"))):
+        return None
+    words = lambda s: {re.sub(r"(?<=\w{3})s$", "", w) for w in re.findall(r"\w+", s.lower())} - {"the", "my", "a", "an", "to", "about", "for", "of", "take", "out", "put", "that", "at", "every"}
+    if not (wanted := words(next(filter(None, found.groups())))):
+        return None
+    fitting = [r["id"] for r in listed if wanted <= words(r["text"])]
+    return fitting[0] if len(fitting) == 1 else None
 
 
 def plain(what: str, at: dt.datetime, every: str) -> dict | None:

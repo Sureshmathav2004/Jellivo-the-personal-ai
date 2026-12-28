@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from assistant import agent, lecture
+from assistant import agent, lecture, research
 from assistant.brain import Brain
 from assistant.config import Config
 from assistant.desktop import Desktop
@@ -135,6 +135,9 @@ def test_the_chosen_agent_writes_the_notes(jellivo, tmp_path):
         jellivo.config.values["mind"] = "gemini"
         with pytest.raises(LookupError, match="Gemini"):  # told before the lecture, not after it
             await jellivo.brain.tools.do_take_notes()
+        with pytest.raises(ValueError, match="Gemini"):
+            await jellivo.brain.tools.do_research("the best folding bikes")
+        assert "photosynthesis" in await research.by_agent("", "photosynthesis", "", "other", command)
 
     asyncio.run(asyncio.wait_for(run(), 30))
 

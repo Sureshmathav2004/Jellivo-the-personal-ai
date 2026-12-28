@@ -14,9 +14,10 @@ import subprocess
 import time
 from typing import Any, Awaitable, Callable
 
-from . import dictation, heed, reminders, room, weather
+from . import desks, dictation, heed, reminders, room, weather
 from .claudeapp import Asking
-from .behind import APART, Onward
+from .backstage import IN_FRONT_ONLY
+from .behind import APART, TAKES_MOUSE, Onward
 from .config import DEFAULTS
 from .desktop import BROWSERS, WINDOWS, Desktop, Element, Window, browser_called, plain
 from .document import Writing
@@ -27,9 +28,14 @@ from .files import Filing, name_for
 from .film import Films
 from .forms import Forms
 from .games import Playing
+from .arrange import Arranging
+from .meetings import Attending
+from .pc import PAGES, WHAT, Switches
 from .memory import DID, KINDS, Memory
 from .messages import FIRST_YES, WAITS_SECONDS, Messaging
 from .projects import Coding
+from .research import Researching
+from .sheet import COLOURS, Sheets
 from .undo import SCROLLS, SOUNDS, Done, Undoing, how_to_unpress, rub_out
 from .watch import HOW, Watcher, sentence
 from .ways import CHOOSES, Trail, Ways, app, place
@@ -53,9 +59,9 @@ OPENING_SECONDS, STEP_SECONDS = 15, 2  # how long a new window counts as the one
 FROZEN_SECONDS = 6  # how long an app that doesn't answer gets to come back
 SLOW_SECONDS = 0.7  # when reading the controls takes longer than this, the screen can have changed meanwhile
 HANDS_FREE = {"sound", "laptop_status", "remember", "forget", "recall", "save_routine", "remind", "reminders", "remind_again", "note_mistake", "not_me",
-              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes"}  # these don't touch the screen
+              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes", "make_notes", "plan_meeting", "meetings", "research", "read_sheet", "change_sheet"}  # these don't touch the screen
 STEP_TOOLS = ("click", "type_text", "press_keys", "scroll", "switch_window", "minimize_window", "open_app", "open_url", "open_file", "wait", "sound")
-UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "watches", "claude_limit", "tell_time", "copied"}
+UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "watches", "claude_limit", "tell_time", "copied", "meetings", "read_sheet"}
 # In these, Enter sends what you wrote. Shift+Enter only begins a new line.
 CHATS = {"whatsapp.exe", "whatsapp.root.exe", "slack.exe", "ms-teams.exe", "teams.exe", "discord.exe", "telegram.exe", "signal.exe", "messenger.exe",
          "claude.exe", "chatgpt.exe", "copilot.exe"}
@@ -160,6 +166,16 @@ DECLARATIONS = [
          quick=b("Simpler and faster. Only if they want it fast")),
     tool("switch_window", "Bring a window that is already open to the front. While you work in the background, it stays behind theirs, and you go on in it.", ["title"], title=s("Part of its title"),
          show=b("While you work in the background: True if they want to see it now, or if a step only works in front")),
+    tool("pc", "The laptop's own switches, at once: use this and never click through Settings for them. brightness, wifi, bluetooth, dark mode, a screenshot saved as a file, lock, sleep, restart, shut down, empty the Recycle Bin, "
+         "battery, or open a page of Windows' Settings, for example to pair headphones (page bluetooth) or to join a network (page wifi).", ["what"], what=s("Which", enum=WHAT),
+         to=s("brightness: 0 to 100, up or down. wifi, bluetooth, dark mode: on or off. Leave it out to only ask how it is"), page=s("For page", enum=list(PAGES))),
+    tool("arrange_windows", "Put windows side by side or in a part of the screen, in one go: “open Chrome on the left and Brave on the right”. It opens an app that isn't open yet. Always use this, never the Windows key with arrows and never dragging. "
+         "For “switch them” or “the other way round”: swap.", [],
+         windows=a("Each window with its place", {"type": "object", "properties": {"app": s("The app, as they call it, or “this” for the window in front"), "place": s("Where", enum=list(desks.PLACES))}, "required": ["app", "place"]}),
+         swap=b("The two windows change places. Nothing else is needed then")),
+    tool("desktops", "Windows' own virtual desktops: “create a new desktop”, “go to desktop 2”, “move this window to desktop 2”. It is not the desktop with the icons, and not a folder.", ["action"],
+         action=s("new makes one and goes there. go changes to one. move_window takes a window along to one. close removes one, its windows stay open. show shows all of them", enum=["new", "go", "move_window", "close", "show"]),
+         number=n("Which desktop, from 1"), to=s("Or which one from here", enum=["next", "previous", "last", "other", "new"]), window=s("For move_window: the app. Without it: the window in front")),
     tool("minimize_window", "Put a window away to the taskbar.", [], title=s("Part of its title. Without it: the window in front")),
     tool("open_app", "Open an installed app by name.", ["name"], name=s("Name as in the Start menu")),
     tool("open_url", "Open a web address, also a search, in a new tab of the browser that they are using now.", ["url"], url=s("Address"),
@@ -268,10 +284,43 @@ DECLARATIONS = [
                "complete. words_go: words that are there now and go away, such as Uploading or Cancel. progress: the window's progress bar is full or gone. "
                "window_closes: a window closes by itself, such as an installer. command_ends: the command in a terminal window", enum=list(HOW)),
          words=s("For words_appear and words_go: the exact words, as short as possible"), window=s("Part of the window's title. Leave it out for the one in front")),
-    tool("take_notes", "Listen to the video, lecture or meeting that the laptop plays, until it is over, and then make short notes of it as a Word document. It hears only what comes out of the laptop, "
-         "not the room. They can use the laptop meanwhile. In a call with other people, tell them to ask the others first. For notes of a page or a document, read that instead.",
+    tool("take_notes", "Write down what the laptop plays: a video, a podcast, a lecture or a meeting in Zoom, Teams or Meet. The words appear live in Notepad while it plays, and it goes on by itself "
+         "until they say “stop taking notes”. Begin at once, without asking. It hears what comes out of the laptop, not the room and not the user, so in a meeting only what the others say: tell them that, "
+         "and to ask the others first. Once it runs, use so_far for “type what she said”: never say that you can't hear the video. For notes of a page or a document, read that instead.",
+         every_word=b("True for “write down what she says”: they want all the words. Leave it out for “take notes”: short notes are made at the end too"),
+         so_far=b("They want what was said until now, for example after a pause. It goes on listening"),
+         new=b("Another video or meeting: begin afresh, not on the same page"),
          language=s("Only if it isn't in English: the language, such as ta-IN or hi-IN")),
-    tool("stop_notes", "The video is over, or they want the notes now: stop listening and write them. Also for “make the notes” when that didn't work before. It gives you the main point: say that."),
+    tool("stop_notes", "Stop writing down what the laptop plays. Also makes short notes as a Word document, unless they only wanted the words. It gives you the main point: say that."),
+    tool("make_notes", "Make short notes of what the laptop has played so far, also when it is over or was stopped hours ago. If it is still playing, it goes on listening.",
+         into=s("Where they want them", enum=["word", "notepad"])),
+    tool("research", "Find something out on the web thoroughly, in the background: a second Claude searches and reads many pages while they go on working and talking with you, and nothing opens on the screen. "
+         "In the end there is a Word document with its sources, and they see a silent message. For “research”, “look into”, “compare”, “find out everything about”, “write me a report on”, and everything that takes "
+         "more than about three pages. Begin at once, no agree_job. Not for a quick question: use WebSearch or WebFetch yourself. Not for their own mail, files or anything behind a sign-in.",
+         question=s("All that they want to know, as one full request that can be understood without this conversation: what for, which place, price or time, and what they said about how it should look"),
+         name=s("Only if they named the document"), folder=s("Only if they named a folder: Desktop, Downloads, or its path"), stop=b("They want the running research stopped")),
+    tool("read_sheet", "Read the workbook that is open in the Excel program: all rows, also those that aren't on the screen, with their colours. No scrolling and no clicks, and it can lie behind other windows. "
+         "Always use this instead of the picture for what is in a sheet.",
+         cells=s("Such as A1:F40, 5:5 for a row, C:C for a column, or selection. Leave it out for everything"), sheet=s("Only if not the one in front: its name"),
+         links=b("Also the web addresses behind the cells")),
+    tool("change_sheet", "Write into cells of the workbook that is open in Excel, or colour them. No clicks, no menus. Do all of it with one call: several changes in one list. For “make these rows red”, “back to black”, "
+         "“put the total under it”, “mark the ones that fit in blue”. Without a word about it, “mark in red” and “make it red” mean the letters: colour. “Highlight” means fill. Read the sheet first if you don't know the rows. "
+         "It can be undone with undo, and isn't saved.", ["changes"],
+         changes=a("What to change", {"type": "object", "required": ["cells"], "properties": {
+             "cells": s("Such as B7, A2:E2,A5:E5, 5:5 or selection"), "values": {"type": "array", "items": {"type": "array", "items": {}}, "description": "Rows of what to write: [[\"Total\", \"=SUM(B2:B9)\"]]. One value goes into all the cells"},
+             "colour": s(f"Of the letters: {', '.join(COLOURS)}, #rrggbb, or automatic for the usual one"), "fill": s("Of the cells, the same names, or none"), "bold": b("Bold or not")}}),
+         sheet=s("Only if not the one in front: its name")),
+    tool("plan_meeting", "Plan to attend an online meeting for them: Google Meet, Zoom, Teams or Webex. At its time it is opened in the browser and with the account that they named, joined with microphone and camera "
+         "off, and notes are taken. For “join my meeting at 3 with my work account and take notes in Word”. You need the link or the Meet code: look at what they copied, or at their calendar or mail if it is on the screen. "
+         "If there is none, ask for it, never guess one. Leave account and browser out if they named none.", ["title", "link"],
+         title=s("What it is called, such as: Project meeting"), link=s("The full link, or the code of a Google Meet"), at=s("Local date and time when it begins, as 2026-01-31 15:00"),
+         in_minutes={"type": "number", "description": "Or minutes from now"}, account=s("The account or browser profile that they named, such as: work, or its address"), browser=s("Only if they named one: Chrome, Edge, Brave, Firefox"),
+         notes_in=s("Where they want the notes. In Notepad they appear live", enum=["word", "notepad"]), every=s("Only if it repeats", enum=list(reminders.EVERY)), my_name=s("The name that the others should see, if you know it. Zoom asks for it")),
+    tool("meetings", "List the meetings that are planned, or cancel one.", cancel=n("Number of the one to cancel")),
+    tool("join_meeting", "Join an online meeting now, with microphone and camera off, and take notes. Never click your way into a meeting yourself. If it says that they have to do something, tell them that.",
+         link=s("The link or the code of a Google Meet"), number=n("Or the number of a planned one"), account=s("The account or browser profile that they named"), browser=s("Only if they named one"),
+         notes_in=s("Where they want the notes", enum=["word", "notepad"]), my_name=s("The name that the others should see, if you know it")),
+    tool("leave_meeting", "Leave the meeting that you joined for them, and finish the notes."),
     tool("tell_when_claude_done", "For “tell me when Claude is done” or “when VS Code is finished”: they are told when Claude Code has finished what it is working on, in VS Code, a terminal or the Claude "
          "app, or when it asks them something. It also says what Claude Code is working on now, and the last thing it said."),
     tool("watches", "List what you are keeping an eye on, or stop one.", cancel=n("Number of the one to stop")),
@@ -321,7 +370,7 @@ def why(error: Exception) -> str:
 STILL_THEIRS = "not sent: that message goes only when they say so themselves. They have just been told again whom it is for and what it says. Answer only with (done)"
 
 
-class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, Playing, Undoing, Onward):
+class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Writing, Coding, Asking, Drawing, Playing, Undoing, Researching, Sheets, Onward):
     def __init__(self, desktop: Desktop, memory: Memory, notify: Callable[[dict], None], config=None):
         super().__init__()
         self.desktop, self.memory, self.notify = desktop, memory, notify
@@ -378,7 +427,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.ways, self.trail = Ways(memory), Trail()  # what it has learned to do by itself, and what is done for this request
 
     # ---- approval and stopping ---------------------------------------------
-    async def approve(self, title: str, detail: str = "") -> None:
+    async def approve(self, title: str, detail: str = "", seconds: float = 0) -> None:
         """Wait for your yes: a tap on Allow, or a spoken one if it is surely you who says it. A video could say it too."""
         if self._quick:
             raise PermissionError("this takes more thought")
@@ -389,7 +438,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.pending[number] = (future, card)
         self.notify(card)
         try:
-            allowed = await asyncio.wait_for(future, APPROVAL_SECONDS)
+            allowed = await asyncio.wait_for(future, seconds or APPROVAL_SECONDS)
             self.memory.log(DID, f"asked “{title}” and you {'allowed it' if allowed else 'said no'}")
         except asyncio.TimeoutError:
             self.memory.log(DID, f"asked “{title}” and got no answer")
@@ -455,6 +504,8 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
                 await self.hands(self.desktop.step_aside)
                 if quick and not await self.hands(quick, self.desktop):
                     raise RuntimeError("this doesn't fit the window in front")
+                if name in TAKES_MOUSE and (self.desktop.at_work or self.quietly) and not self._may_take_over():
+                    raise RuntimeError(IN_FRONT_ONLY)
                 behind = self.desktop.at_work
                 if name in APART:
                     self.desktop.at_work = 0
@@ -586,7 +637,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
 
     async def list_controls(self, read_words: bool = False) -> dict:
         self._close_up = None
-        await self._follow()
+        await self._follow(acting=False)
         began, taking = time.monotonic(), asyncio.create_task(self.take_picture()) if self.take_picture else None
         controls = await self.hands(self.desktop.read_controls, *([True] if read_words else []))
         if taking:
@@ -607,7 +658,8 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         size = {"picture": "{} x {} pixels".format(*self.scale)} if self.widest else {}
         title = "a password manager, which is blacked out for you. Leave this part to the user" if await self.hands(self.desktop.secret_at) else window.title
         frozen = {"frozen": "this app doesn't answer at the moment, so its controls are missing"} if not lines and await self.hands(self.desktop.frozen) else {}
-        behind = {"behind": "they work in another window meanwhile, and you in this one behind it. They don't see it. Go on as usual"} if self.desktop.at_work else {}
+        behind = {"behind": "they work in another window meanwhile, and you in this one behind it. They don't see it. Go on as usual"} if self.desktop.at_work else {
+            "behind": "what you opened lies behind their window, but it can only be used in front. If more has to be done in it: " + IN_FRONT_ONLY} if self._only_front else {}
         return {"window": title, **behind, **size, **frozen, "controls": lines}
 
     async def _numbered(self, number: int) -> Element | None:
@@ -1136,13 +1188,18 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         return await self.seen(f"pressed {keys}", changed)
 
     async def do_switch_window(self, title: str, show: bool = False) -> dict:
-        await self._stay_in_browser(title)
+        await self._stay_in_browser(title, lately_named=True)
         d = self.desktop
         if not show and self._out_of_the_way():
             handle, name = await self.hands(d.open_window, title)
             if await self.hands(d.works_behind, handle) and (await self.hands(d.in_front)).handle != handle:
                 await self._go_behind(handle)
                 return await self.seen(f"now you work in {name}, behind their window")
+            if handle != (await self.hands(d.in_front)).handle and not self._may_take_over():
+                raise RuntimeError(IN_FRONT_ONLY)
+        elif not self._may_take_over():
+            raise RuntimeError(IN_FRONT_ONLY)
+        self._only_front = 0
         await self.hands(d.come_out)
         before = await self.hands(self.desktop.window)
         await self.act(self.desktop.switch_to, title, here=False)
@@ -1175,7 +1232,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
     async def _scroll_back(self, direction: str, amount: int) -> None:
         await self.do_scroll(direction, amount)
 
-    async def _stay_in_browser(self, name: str) -> None:
+    async def _stay_in_browser(self, name: str, lately_named: bool = False) -> None:
         """You use Brave, and a note or something from before says Chrome. What is in front of you counts, unless you name another one."""
         if self._by_heart or self._quick or not (wanted := browser_called(name)):
             return
@@ -1185,6 +1242,8 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         lately = self.memory.recent(4)
         asked = next((t for who, t in reversed(lately) if who == "assistant"), "").rstrip().endswith("?")
         said = [self.said, *self.sayings, *[t for who, t in lately if asked and t]]
+        if lately_named:  # both are open, and you speak of both: "put Chrome left and Brave right", then "no, the other way round"
+            said += [t for who, t in self.memory.recent(12) if who == "user" and t]
         if wanted.removesuffix(".exe").removeprefix("ms") not in plain(" ".join(said)).split():
             its = here.removesuffix(".exe").capitalize()
             raise PermissionError(f"they are using {its} now and haven't named another browser, so stay in {its}, whatever your notes say. open_url opens a page or a search there")
@@ -1406,7 +1465,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
             gone = self._cancel(int(cancel))
             if row:
                 self.did(f"cancelled the reminder “{row['text']}”", self._simply("the reminder is back", self._set_again, row))
-            return {"result": "cancelled" if gone else "there is no reminder with that number"}
+            return {"result": f"Cancelled: {row['text']}." if gone and row else "there is no reminder with that number"}
         listed = self.memory.reminders()
         said = "; ".join(f"{reminders.spoken(r['at'], r['every'])}, {r['text']}" for r in listed[:8])
         return {"result": f"{'One reminder' if len(listed) == 1 else f'{len(listed)} reminders'}: {said}." if listed else "There are no reminders.",
@@ -1422,7 +1481,7 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         self.show_reminders()
 
     def show_reminders(self) -> None:
-        self.notify({"t": "reminders", "reminders": self.memory.reminders(), "watches": [{"id": w["id"], "what": w["what"]} for w in self.memory.watches()]})
+        self.notify({"t": "reminders", "reminders": self.memory.reminders(), "meetings": self.memory.meetings(), "watches": [{"id": w["id"], "what": w["what"]} for w in self.memory.watches()]})
 
     # ---- "tell me when it's done" -------------------------------------------------
     async def do_tell_when_done(self, how: str, what: str = "", words: str = "", window: str = "") -> dict:
@@ -1436,23 +1495,94 @@ class Tools(Messaging, Films, Forms, Filing, Writing, Coding, Asking, Drawing, P
         return {"result": f"Okay, I’ll tell you when {name if how == 'download' else 'that'} {'has' if not name.startswith('all ') else 'have'} finished"
                           f"{', here and on your iPhone' if self.memory.phones() else ''}."}
 
-    async def do_take_notes(self, language: str = "") -> dict:
-        if not self.lecture:
+    async def do_take_notes(self, language: str = "", every_word: bool = False, so_far: bool = False, new: bool = False) -> dict:
+        if not (talk := self.lecture):
             raise LookupError("that doesn't work here")
         if self.config["mind"] == "gemini":
             raise LookupError("notes don't work with Gemini. Choose Claude, Codex or another agent in Settings first")
         if language and not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", language):
             raise ValueError("give the language like ta-IN")
-        self.lecture.begin(language)
-        return {"result": "I’m listening to it. Say “stop taking notes” when it’s over."}
+        if new and talk.on:
+            await talk.stop()
+        if new:
+            talk.pad.box = 0
+        talk.every_word = every_word or so_far or talk.every_word and talk.on
+        if so_far and not new and (talk.on or talk.count()):
+            await talk.settle()
+            shown, words = await self._live_notes(), talk.count()
+            await talk.typed()
+            if not words:
+                return {"result": "I’m listening, but nothing has been said yet that I could write down. See that the video isn’t muted."}
+            if not shown:
+                return await self._words_as_document(talk)
+            return {"result": f"{words} words are in Notepad" + (", and I go on listening." if talk.on else ". I’m not listening any more. Say “take notes” if I should go on.")}
+        if talk.on:
+            shown = await self._live_notes()
+            return {"result": f"I’m already listening, and write it down{' in Notepad' if shown else ''}. Say “stop taking notes” when it’s over."}
+        went_on = talk.unfinished and not new and bool(talk.count())
+        if not went_on:
+            talk.pad.box = 0  # another talk, another page
+        talk.begin(language, go_on=went_on)
+        shown = await self._live_notes()
+        missed = "I wasn’t listening before, so I don’t have what was said until now. Play it again from where you need it: " if so_far else ""
+        return {"result": f"{missed}{'I go on' if went_on else 'I’m listening'}{', and write it down live in Notepad' if shown else ' and keep every word, but Notepad doesn’t open'}. Say “stop taking notes” when it’s over."
+                          + (" In a meeting I hear the others, not you. Please tell them that notes are taken." if re.search(r"\b(?:meeting|call|zoom|teams|meet)\b", self.said, re.I) else "")}
+
+    async def _live_notes(self) -> bool:
+        try:
+            return await self.lecture.live()
+        except Exception as error:  # the words are kept all the same
+            print("notepad:", type(error).__name__, error)
+            return False
+
+    async def _words_as_document(self, talk, show: bool = True) -> dict:
+        text = "\n\n".join(sentence(line.partition("] ")[2]) for line in talk.words())
+        title = f"What was said {datetime.datetime.now():%d %B %H.%M}"
+        written = await self.do_write_document(title, text, show=show)
+        return {**written, "result": f"All the words are in Documents, as {self.written[name_for(title).lower()].stem}."}
 
     async def do_stop_notes(self, show: bool = True) -> dict:
-        if not self.lecture or not self.lecture.on and not self.lecture.file.exists():
+        if not (talk := self.lecture) or not talk.on and not talk.count():
             raise LookupError("no notes are being taken")
-        said, title, words = await self.lecture.finish("sonnet" if self.config["claude_model"] == "sonnet" else "haiku", self.config["mind"], self.config["agent_command"])
+        live = talk._live
+        if talk.on:
+            await talk.stop()
+        if not (words := talk.count()):
+            return {"result": "I’ve stopped. Nothing was said that I could write down."}
+        if talk.every_word:
+            if not live:
+                return await self._words_as_document(talk, show)
+            return {"result": f"I’ve stopped. {words} words are in Notepad, not saved yet. Say “make the notes” if you want short ones of it."}
+        return await self.do_make_notes(talk.meeting or "word", show=show)
+
+    async def do_make_notes(self, into: str = "word", show: bool = True) -> dict:
+        if not (talk := self.lecture) or not talk.on and not talk.count():
+            raise LookupError("nothing that the laptop played has been written down. “Take notes” begins it")
+        try:
+            said, title, words = await talk.notes("sonnet" if self.config and self.config["claude_model"] == "sonnet" else "haiku", self.config["mind"], self.config["agent_command"])
+        except LookupError:
+            raise
+        except Exception as error:  # the limit is full, or the internet is gone
+            print("lecture:", type(error).__name__, error)
+            why = "Your AI’s limit is full" if "limit" in str(error).lower() else "I can’t reach your AI now"
+            kept = "in Notepad" if talk._live else (await self._words_as_document(talk, show))["result"].removeprefix("All the words are ").rstrip(".")
+            return {"result": f"{why}, so there are no short notes yet. Nothing is lost: all {talk.count()} words are {kept}. Say “make the notes” later, today."}
+        still = " I go on listening." if talk.on else ""
+        if into == "notepad" and await self._live_notes():
+            await talk.typed()
+            if await asyncio.to_thread(talk.pad.add, f"\n{title.upper()}\n\n{re.sub(r'^## ', '', words, flags=re.M)}\n\n"):
+                return {"result": f"Your notes are in Notepad. {said}{still}".strip()}
         written = await self.do_write_document(title, words, show=show)
         where = self.written[name_for(title).lower()]
-        return {**written, "result": f"Your notes are in Documents, as {where.stem}. {said}".strip()}
+        return {**written, "result": f"Your notes are in Documents, as {where.stem}. {said}{still}".strip()}
+
+    def about_notes(self) -> str:
+        """For Claude, with each request: else it says that it can't hear the video."""
+        if not (talk := self.lecture) or not (words := talk.count()) and not talk.on:
+            return ""
+        if talk.on:
+            return f"\n[You are writing down what the laptop plays now, {'live in Notepad' if talk._live else 'in the background'}: {words} words so far. take_notes with so_far writes them out, make_notes makes short notes of them]"
+        return f"\n[You have {words} words that the laptop played earlier today. take_notes with so_far writes them out, make_notes makes short notes of them]"
 
     async def do_tell_when_claude_done(self) -> dict:
         await asyncio.get_running_loop().run_in_executor(self.watcher.thread, self.coders.read)

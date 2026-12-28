@@ -68,7 +68,7 @@ def _interfaces():
 
     class Device(IUnknown):
         _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}")
-        _methods_ = [method("Activate", (["in"], POINTER(GUID)), count, note, out(POINTER(IUnknown)))]
+        _methods_ = [method("Activate", (["in"], POINTER(GUID)), count, note, out(POINTER(IUnknown))), method("OpenPropertyStore", count, out(c_void_p)), method("GetId", out(c_void_p))]
 
     class Devices(IUnknown):
         _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
@@ -86,6 +86,20 @@ def output_device():
     devices = comtypes.CoCreateInstance(comtypes.GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), Devices)
     output, multimedia = 0, 1
     return devices.GetDefaultAudioEndpoint(output, multimedia)
+
+
+def name_of(device) -> str:
+    """What Windows calls it: always the same for the same speakers. Empty if it doesn't say."""
+    import ctypes
+
+    try:
+        found = device.GetId()
+        name = ctypes.wstring_at(found)
+        ctypes.windll.ole32.CoTaskMemFree(ctypes.c_void_p(found))
+        return name
+    except Exception as error:
+        print("speakers:", type(error).__name__, error)
+        return ""
 
 
 def _speakers():
