@@ -32,6 +32,7 @@ NOT_WINDOWS = {"Dock", "Window Server", "Notification Center", "Control Center",
 MENU_LAYER = 101
 READ_SECONDS, TREE_SECONDS, MOST_LOOKS = 3.0, 6.0, 6000
 ACTIVE = 2  # also over other apps
+ASK_AGAIN = 4.0  # Chrome describes a page fully 2 seconds after it was last asked to, so asking all the time would put that off for good
 
 BROWSERS.add("safari.exe")
 SECRET_APPS |= {"passwords.exe", "keychainaccess.exe", "securityagent.exe"}
@@ -101,6 +102,7 @@ class MacDesktop(Desktop):
         self._awake: subprocess.Popen | None = None
         self._small: tuple[float, list[tuple[int, str]]] = (0.0, [])  # when it was asked which windows are in the Dock, and which are
         self._electron: dict[int, bool] = {}
+        self._asked: dict[int, float] = {}  # when each browser was asked to describe its pages
 
     # ---- eyes -------------------------------------------------------------
     @staticmethod
@@ -277,7 +279,10 @@ class MacDesktop(Desktop):
     # ---- controls ----------------------------------------------------------
     def _wake_page(self, window: int) -> None:
         """Chrome and its relatives only describe a page once somebody says that they want to read it."""
-        one = ax.app(self._pid(window))
+        pid = self._pid(window)
+        if time.monotonic() - self._asked.get(pid, -ASK_AGAIN) < ASK_AGAIN:
+            return
+        self._asked[pid], one = time.monotonic(), ax.app(pid)
         if not ax.put(one, "AXManualAccessibility", True):
             ax.put(one, "AXEnhancedUserInterface", True)
 
@@ -424,7 +429,9 @@ class MacDesktop(Desktop):
         return seen.value if isinstance(seen.value, str) else None if seen.value is None else str(seen.value)
 
     def ticked(self, element: Element) -> bool | None:
-        value = ax.get(element.ref, "AXValue") if element.ref is not None else None
+        end = time.monotonic() + ASK_AGAIN
+        while (value := ax.get(element.ref, "AXValue") if element.ref is not None else None) == "" and time.monotonic() < end:
+            time.sleep(0.1)  # Chrome doesn't say it yet, and a box that is ticked already must not be clicked
         return None if value is None or isinstance(value, str) else value == 1
 
     def before_cursor(self, most: int = 300) -> str | None:

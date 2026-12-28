@@ -23,7 +23,7 @@ mac.install()
 from assistant import copied, desks, desktop, files, meetings, notice, pad, pc, reading, room, sound, voice  # noqa: E402
 from assistant.mac import hands, parts, start  # noqa: E402
 
-PAGE = """<title>A page</title><h1>Fruit</h1><input aria-label="Your name"><input type=checkbox id=c><label for=c>I agree</label><input type=password aria-label="Secret">
+PAGE = """<title>A page</title><h1>Fruit</h1><input aria-label="Your name"><input type=checkbox id=c onchange="document.title='A page '+(this.checked?'on':'off')"><label for=c>I agree</label><input type=password aria-label="Secret">
 <button onclick="document.title='Pressed'">Press me</button><a href="#there">A link</a><div style="height:3000px"></div><button onclick="document.title='Far away'">Far down</button>"""
 checks, failed, worked = [], [], []
 
@@ -144,10 +144,16 @@ def uses_a_web_page(d):
         d.press("ctrl+a")
         d.press("ctrl+c")
         assert until(lambda: copied.number() != before) and copied.read() == name, copied.read()
+        before = d.pressed
+        assert d.ticked(named(d, "I agree")) is False, "it has to know this before it clicks"
         for turn in range(6):
+            d.own_pointer, on = turn > 2, turn % 2 == 0  # with the mouse, then without
             box = named(d, "I agree")
             d.click(*box.center, target=box)
-            assert until(lambda: d.ticked(named(d, "I agree")) is (turn % 2 == 0)), (turn, d.ticked(named(d, "I agree")), d.pressed)
+            assert until(lambda: ("A page on" if on else "A page off") in d.window().title), (turn, d.window().title)
+            assert until(lambda: d.ticked(named(d, "I agree")) is on), (turn, d.ticked(named(d, "I agree")))
+        assert d.pressed == before + 3, d.pressed - before
+        d.own_pointer = False
         secret = named(d, "Secret")
         d.click(*secret.center, target=secret)
         assert until(lambda: d.focused().get("password")), d.focused()
