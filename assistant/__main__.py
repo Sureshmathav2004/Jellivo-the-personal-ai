@@ -27,6 +27,7 @@ from .config import Config
 from .desktop import WINDOWS, Desktop
 from .memory import Memory
 from .server import Server
+from .steady import hold, tell_crashes
 
 
 # The first line keeps Chrome small in memory. The second keeps it awake when other windows cover it, else it reacts up to a second late.
@@ -209,6 +210,8 @@ def quiet_goodbyes(loop: asyncio.AbstractEventLoop, context: dict) -> None:
 
 
 async def main() -> None:
+    hold()
+    tell_crashes()
     asyncio.get_running_loop().set_exception_handler(quiet_goodbyes)
     config = Config()
     memory = Memory(config.data / "memory.db")

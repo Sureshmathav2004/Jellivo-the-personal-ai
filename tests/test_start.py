@@ -41,3 +41,11 @@ async def test_it_says_so_when_another_program_has_its_number(tmp_path, speaks):
 def test_an_agent_that_does_not_exist_is_not_used(tmp_path):
     (tmp_path / "settings.json").write_text('{"mind": "clude"}')
     assert Config(tmp_path)["mind"] == "claude"
+
+
+def test_holding_com_is_harmless_elsewhere():
+    from assistant import steady
+
+    steady.hold()
+    steady.tell_crashes()
+    steady.hold()
