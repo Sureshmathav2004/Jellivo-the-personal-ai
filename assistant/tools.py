@@ -14,7 +14,7 @@ import subprocess
 import time
 from typing import Any, Awaitable, Callable
 
-from . import desks, dictation, heed, reminders, room, weather
+from . import desks, dictation, heed, lecture, reminders, room, weather
 from .claudeapp import Asking
 from .backstage import IN_FRONT_ONLY
 from .behind import APART, TAKES_MOUSE, Onward
@@ -39,7 +39,11 @@ from .sheet import COLOURS, Sheets
 from .undo import SCROLLS, SOUNDS, Done, Undoing, how_to_unpress, rub_out
 from .watch import HOW, Watcher, sentence
 from .ways import CHOOSES, Trail, Ways, app, place
+from .words import by_sound
 
+OFFICE = {"winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe"}
+CLOSES = re.compile(r"\b(?:close|quit|exit|end|shut|get rid of)\b", re.I)
+THIS_ONE = re.compile(r"\b(?:this|that|it)\b", re.I)
 RISKY = re.compile(
     r"\b(send|reply all|post|publish|tweet|submit|buy|pay|purchase|order|checkout|check out|subscribe|donate|transfer|"
     r"delete|remove|erase|discard|uninstall|install|format|reset|confirm|accept|agree|authori[sz]e|allow|grant|"
@@ -53,6 +57,7 @@ APPROVAL_SECONDS = 90
 CHECK_SECONDS = 0.8  # how long it checks that a row of steps has worked, before it says so
 MAYBE_SECONDS = 1.2  # how long a row of steps waits for something that may come up or not
 STEADY_SECONDS = 2  # and how long if the window's controls stay the same meanwhile. Then nothing is loading, and the name is wrong
+THERE_SECONDS = 2.5  # how long to wait for what they always do next. Often it isn't needed
 LOADING_SECONDS = 5  # how long a row of steps waits for the next control to show up
 QUICK_SECONDS = 1.5  # how long a plain command waits for something to change. A page from the internet takes a moment
 OPENING_SECONDS, STEP_SECONDS = 15, 2  # how long a new window counts as the one that was asked for, and as coming from the last step
@@ -61,7 +66,10 @@ SLOW_SECONDS = 0.7  # when reading the controls takes longer than this, the scre
 HANDS_FREE = {"sound", "laptop_status", "remember", "forget", "recall", "save_routine", "remind", "reminders", "remind_again", "note_mistake", "not_me",
               "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes", "make_notes", "plan_meeting", "meetings", "research", "read_sheet", "change_sheet"}  # these don't touch the screen
 STEP_TOOLS = ("click", "type_text", "press_keys", "scroll", "switch_window", "minimize_window", "open_app", "open_url", "open_file", "wait", "sound")
-UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "watches", "claude_limit", "tell_time", "copied", "meetings", "read_sheet"}
+ROUTINE_TOOLS = (*STEP_TOOLS, "arrange_windows", "full_screen", "pc", "close_apps")  # what a routine can do besides
+ALONE = {"open_app", "open_url", "open_file", "sound", "arrange_windows", "pc", "close_apps"}  # these don't need the step before, so one that fails holds up nothing
+SWITCHED = {"brightness", "bluetooth", "wifi", "dark mode"}  # of the PC, in a routine
+UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "follow_on", "settle_offer", "watches", "claude_limit", "tell_time", "copied", "meetings", "read_sheet"}
 # In these, Enter sends what you wrote. Shift+Enter only begins a new line.
 CHATS = {"whatsapp.exe", "whatsapp.root.exe", "slack.exe", "ms-teams.exe", "teams.exe", "discord.exe", "telegram.exe", "signal.exe", "messenger.exe",
          "claude.exe", "chatgpt.exe", "copilot.exe"}
@@ -233,7 +241,7 @@ DECLARATIONS = [
     tool("save_routine", "Save steps that worked as a routine, so that next time they run at once. Do it when the user asks "
          "you to learn something, or wants the same thing done a second time. To change a routine, save all of its steps again.", ["name", "steps"],
          name=s("What it does, the way the user would ask for it, such as: study mode"),
-         steps={**STEPS, "description": "In order. Click controls by exact name, never by number or place. Write {blank} "
+         steps={**STEPS, "items": {**STEPS["items"], "properties": {**STEPS["items"]["properties"], "tool": s("Tool name", enum=list(ROUTINE_TOOLS))}}, "description": "In order. Click controls by exact name, never by number or place. Write {blank} "
                 "for the part that differs each time, such as the name of a song"},
          replaces=n("Number of an outdated note this replaces")),
     tool("sound", "The volume, and whatever is playing in any app.", ["action"],
@@ -387,6 +395,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         self._typed_in = (0, 0.0)  # the window that Claude has typed in last, and when
         self.sayings: list[str] = []  # and all of it that belongs to this request
         self._asked_to_save: list[str] = []  # the apps that asked whether to save when they were told to close
+        self._kind = ""  # of the control clicked last, if another one has the same name
         self._apps_told = -1  # the request in which they heard which apps are open
         self._checked = 0  # the window that doesn't ask for anything secret
         self._pieces: list[Done] = []  # what was dictated and isn't sent yet
@@ -531,6 +540,9 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
     def tell(self, name: str, args: dict, result: dict) -> None:
         """Write down for the history what was done, in words for the user."""
         if "error" not in result:
+            if name == "click" and self._kind:
+                args = args | {"kind": self._kind}
+            self._kind = ""
             self.trail.add(name, args, result, self._clicked[0][0] if self._clicked[0] else "")
         if name in UNTOLD or not result or "first" in result:  # first: something has to come before it, so nothing was done
             return
@@ -701,6 +713,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
 
     async def _in_a_row(self, steps: list[dict] | Row, most: int) -> str:
         done, name = [], ""
+        alone = self._by_heart and isinstance(steps, list) and all(step["tool"] in ALONE for step in steps)  # a missing app is no reason not to open the others
         there = {e.name for e in self.desktop.elements.values()}  # what the AI has just seen
         self._batch = True
         try:
@@ -708,7 +721,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                 if len(done) == most:
                     break
                 name = step["tool"]
-                if name not in STEP_TOOLS:
+                if name not in (ROUTINE_TOOLS if self._by_heart else STEP_TOOLS):
                     raise ValueError(f"{name} can't be used in do_steps")
                 self.check()
                 if why_not := await self._left_out(step):
@@ -718,7 +731,14 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                 wanted = step.get("args", {}).get("name") if name == "click" and done else None
                 if wanted and wanted not in there and CHOOSES.search(" ".join([*self.sayings, self.said])):
                     raise LookupError(f"which one that is depends on what is there now, so {wanted!r} was not clicked. The page is open now: look at it, and then choose")
-                result = await getattr(self, f"do_{name}")(**step.get("args", {}))
+                try:
+                    result = await getattr(self, f"do_{name}")(**step.get("args", {}))
+                except (LookupError, ValueError, OSError) as error:
+                    if not alone or isinstance(error, (PermissionError, InterruptedError)):  # they said no, or stop
+                        raise
+                    self.trail.failed(name, error)
+                    done.append(f"LEFT OUT {name.replace('_', ' ')}: {why(error)}")
+                    continue
                 self.tell(name, step.get("args", {}), result)
                 done.append(result["result"])
                 self._patience = LOADING_SECONDS  # only now: the first step is about what the AI has just seen
@@ -761,8 +781,13 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         kept = []
         for step in steps:
             args = dict(step.get("args") or {})
-            if step.get("tool") not in STEP_TOOLS:
-                raise ValueError(f"{step.get('tool')} can't be part of a routine")
+            if step.get("tool") not in ROUTINE_TOOLS or step["tool"] == "pc" and args.get("what") not in SWITCHED:
+                raise ValueError(f"{step.get('tool')} {args.get('what', '')}".strip() + " can't be part of a routine")
+            if step["tool"] == "close_apps":  # it closes them each time, without asking
+                args = {"names": [args["names"]] if isinstance(args.get("names"), str) else args.get("names") or []}
+                said = plain(" ".join([self.said, *self.sayings]))
+                if not args["names"] or (unsaid := [n for n in args["names"] if not set(plain(n).split()) & set(said.split()) and not by_sound(n, said.split())]):
+                    raise PermissionError(f"a routine closes only apps that they have named{': not ' + ', '.join(unsaid) if args['names'] else ''}. Ask them which ones")
             if step["tool"] == "click":
                 if not args.get("name"):
                     raise ValueError("every click in a routine needs the control's exact name: numbers and places change")
@@ -824,8 +849,39 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         again = await self.take_picture()  # in a video every place looks different all the time, and that says nothing
         return not again or again[1].size != before.size or self.desktop.difference(now[1].crop(spot), again[1].crop(spot)) <= 0.5
 
+    async def _of_kind(self, name: str, kind: str) -> Element | None:
+        """The only control of this kind with this name, as soon as it is there."""
+        end = time.monotonic() + self._patience
+        while True:
+            there = [e for e in await self.hands(self.desktop.read_controls) if (e.kind, plain(e.name)) == (kind, plain(name))]
+            if len({e.box for e in there}) == 1:
+                return there[0]
+            if time.monotonic() >= end:
+                raise LookupError(f"there is no {name!r} here now. Look at the screen again")
+            await asyncio.sleep(0.2)
+
+    async def do_settle_offer(self, on: bool) -> dict:
+        """Not for the AI: "yes, always" to what it has offered beside the creature."""
+        if not (number := self.ways.chains.offered):
+            raise LookupError("nothing has been offered")
+        self.ways.chains.settle(number, on)
+        self.notify({"t": "offer_done", "id": number})
+        self.show_notes()
+        return {"result": "From now on I do both." if on else "OK, I won’t ask again."}
+
+    async def do_follow_on(self, id: int) -> dict:
+        """Not for the AI: what they always do after opening this, and have said yes to. See chains.py."""
+        chain = self.ways.chains.follows()
+        if not chain or chain["id"] != id:
+            return {"result": "nothing follows"}
+        first = chain["steps"][0]
+        self.ways.chains.ran(id)
+        if first["tool"] == "click" and not await self.comes(first["args"]["name"], THERE_SECONDS):
+            return {"result": "not needed this time"}
+        return {"result": await self._in_a_row([{"tool": s["tool"], "args": s["args"] | ({"exactly": True} if s["tool"] == "click" else {})} for s in chain["steps"]], len(chain["steps"]))}
+
     async def do_click(self, what: str = "", element: int | None = None, name: str = "", x: int | None = None, y: int | None = None,
-                       button: str = "left", double: bool = False, cannot_undo: bool = False, close_up: bool = False, exactly: bool = False) -> dict:
+                       button: str = "left", double: bool = False, cannot_undo: bool = False, close_up: bool = False, exactly: bool = False, kind: str = "") -> dict:
         d, what = self.desktop, what or name  # in a long plan it isn't written twice
         if not what and element is None:
             raise ValueError("say in what you are clicking")
@@ -833,6 +889,8 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             known = await self._numbered(int(element)) if element is not None else None
             if element is not None and not known:
                 raise LookupError("there is no control with that number now. Look at the screen again")
+            if kind and name and not known:
+                known = await self._of_kind(name, kind)
             found, point = await self.aim(known, name)
             if exactly and plain(found.name) != plain(name):  # nobody looks at it now, so "Delete all" is not "All"
                 raise LookupError(f"there is no {name!r} here now, only {found.name!r}")
@@ -845,7 +903,11 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                 try:
                     d.find(label)
                 except ValueError:
-                    self.trail.spoil("several controls have this name")
+                    if len({e.box for e in d.elements.values() if (e.kind, plain(e.name)) == (found.kind, plain(label))}) == 1:
+                        kind = found.kind  # a tab and a button are called "New Tab", for example
+                    else:
+                        self.trail.spoil("several controls have this name")
+                self._kind = kind
         elif x is not None and y is not None:
             if close_up and self._close_up:
                 left, top, wide, high = self._close_up
@@ -1203,6 +1265,8 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         await self.hands(d.come_out)
         before = await self.hands(self.desktop.window)
         await self.act(self.desktop.switch_to, title, here=False)
+        if before.handle and before.handle == (await self.hands(d.in_front)).handle:
+            return await self.seen(f"{before.title} was in front already, so nothing has changed. If they want to go back to the page before, that is alt+left")
         self.did(f"switched to {title}", self._unswitch(before.handle, before.title))
         return await self.seen(f"switched to {title}")
 
@@ -1261,6 +1325,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         others, front = {h for h, _ in await self.hands(d.windows)}, (await self.hands(d.window)).handle
         where = await self.hands(d.known_file, path)
         changed = await self._bring_up(d.open_file, where)
+        self.opened_file(where)
         self.did(f"opened {where}", self._unopen(where.stem if where.is_file() else where.name or str(where), others, front, (await self.hands(d.window)).handle))
         return await self.seen(f"opened {where}", changed)
 
@@ -1363,12 +1428,35 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                 "without_a_window": [{"name": a.name, "takes": size(a.mb)} for a in hidden],
                 "result": "Closing an app frees about what it takes. Ask them which ones"}
 
+    def _yes_to(self) -> str:
+        """The question that they have just answered with a plain yes, or nothing."""
+        if not heed.ALLOW.fullmatch(plain(self.said)):
+            return ""
+        before = next((h["answer"].strip() for h in self.memory.history(2) if h["answer"].strip().endswith("?")), "")
+        return re.split(r"(?<=[.!])\s+", before)[-1]
+
+    async def _chose(self, name: str, apps: list[room.App]) -> bool:
+        """Have they said that this app may go? By its name, as it sounds, by what it shows, as "this", or with a yes to "shall I close it?"."""
+        app = room.called(name, apps)
+        said, bare = f"{self.said} {self._yes_to()}", lambda text: {w for w in plain(text).split() if w not in ("the", "app", "microsoft", "google", "close", "this", "that", "and")}
+        if bare(said) & (bare(name) | bare(app.name if app else "")) or by_sound(name, plain(self.said).split()):
+            return True
+        if not app or not CLOSES.search(self.said):
+            return False
+        if bare(said) & {w for _, title in app.windows for w in bare(title) if len(w) > 3}:
+            return True
+        if "microsoft" in plain(said).split() and [a.program for a in apps if a.windows and a.program in OFFICE] == [app.program]:
+            return True
+        front = (await self.hands(self.desktop.window)).handle
+        return bool(THIS_ONE.search(self.said)) and any(handle == front for handle, _ in app.windows)
+
     async def do_close_apps(self, names: list[str], end: bool = False, discard: bool = False) -> dict:
         names = [names] if isinstance(names, str) else names or self._asked_to_save
-        if discard and not heed.UNSAVED.search(" ".join([self.said, *self.sayings])):
+        if discard and not heed.UNSAVED.search(" ".join([self.said, *self.sayings])) and not (
+                (asked := self._yes_to()) and heed.UNSAVED.search(asked) and " or " not in asked):
             raise PermissionError("they haven't said that it needn't be saved. Ask them")
-        chosen = lambda name: discard and name in self._asked_to_save or self._apps_told >= 0 and self._apps_told < self.request or any(w in plain(self.said).split() for w in plain(name).split() if w not in ("the", "app", "microsoft", "google"))
-        if missing := [n for n in names if not chosen(n)]:
+        open_now = await asyncio.to_thread(room.running, self.desktop)
+        if missing := [n for n in names if not (self._by_heart and not discard and not end or discard and n in self._asked_to_save or 0 <= self._apps_told < self.request or await self._chose(n, open_now))]:
             raise PermissionError(f"they haven't chosen {', '.join(missing)}. Tell them what is open, and ask which ones to close")
         out, freed = [], 0.0
         for name in names:
@@ -1502,6 +1590,8 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             raise LookupError("notes don't work with Gemini. Choose Claude, Codex or another agent in Settings first")
         if language and not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", language):
             raise ValueError("give the language like ta-IN")
+        if so_far and not talk.on and self.said and not lecture.ABOUT.search(self.said):  # "the second so for" was "the second song"
+            raise LookupError("they didn't ask for notes. The request was most likely misheard: do what fits the screen, or ask")
         if new and talk.on:
             await talk.stop()
         if new:
@@ -1558,6 +1648,8 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
     async def do_make_notes(self, into: str = "word", show: bool = True) -> dict:
         if not (talk := self.lecture) or not talk.on and not talk.count():
             raise LookupError("nothing that the laptop played has been written down. “Take notes” begins it")
+        if not talk.on and self.said and not lecture.ABOUT.search(self.said):
+            raise LookupError("they didn't ask for notes. The request was most likely misheard: do what fits the screen, or ask")
         try:
             said, title, words = await talk.notes("sonnet" if self.config and self.config["claude_model"] == "sonnet" else "haiku", self.config["mind"], self.config["agent_command"])
         except LookupError:
@@ -1582,7 +1674,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             return ""
         if talk.on:
             return f"\n[You are writing down what the laptop plays now, {'live in Notepad' if talk._live else 'in the background'}: {words} words so far. take_notes with so_far writes them out, make_notes makes short notes of them]"
-        return f"\n[You have {words} words that the laptop played earlier today. take_notes with so_far writes them out, make_notes makes short notes of them]"
+        return f"\n[You have {words} words from a talk that was over {talk.ago()}. Only if they ask for notes or for what was said there: take_notes with so_far writes them out, make_notes makes short notes of them]"
 
     async def do_tell_when_claude_done(self) -> dict:
         await asyncio.get_running_loop().run_in_executor(self.watcher.thread, self.coders.read)

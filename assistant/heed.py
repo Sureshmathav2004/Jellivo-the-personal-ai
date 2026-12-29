@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 POLITE = re.compile(r"^(?:(?:hey|ok|okay|and|just|now|please|can you|could you|would you)\s+)+|(?:\s+(?:please|now|for me|thanks|thank you))+$")
+QUICK = re.compile(r"\s+(?:quick|quickly|fast|real quick)$")
 
 AGAIN_SECONDS = 15  # the same words once more within this time are meant for the assistant
 QUESTION_SECONDS = 90  # after a question of the assistant's own, everything can be the answer
@@ -58,6 +59,8 @@ def stray(text: str, known: tuple[str, ...] | list[str] = ()) -> bool:
     words = re.sub(r"^(?:(?:the|an?|i|my|and|or|of|to)\s+)+|(?:\s+(?:the|an?|my|to|and|or|of))+$", "", said).split()
     if len(words) > 2 or not words:
         return False
+    if any(re.fullmatch(re.escape(" ".join(words)) + "|" + re.escape(QUICK.sub("", " ".join(words))), name.lower()) for name in known):  # "the calculator, quick"
+        return False
     if len(words) == 1 and BARE.fullmatch(words[0]):
         return True
     return not MEANT.search(said) and not any(re.search(rf"\b{re.escape(said)}\b", name.lower()) for name in known)
@@ -89,7 +92,8 @@ def answer(text: str, title: str) -> bool | None:
 
 
 ENOUGH = re.compile(r"(?:(?:stop|pause|hold|end|finish|quit|(?:turn|switch) off|no more) )(?:the |your |with the )?(?:listening|microphone|mic)(?: to (?:me|us|this))?|(?:listening|microphone|mic) off|"
-                    r"(?:turn|switch) (?:the |your )?(?:listening|microphone|mic) off|(?:don't|do not) listen(?: to me)?(?: any ?more)?|stop hearing(?: me)?|hold|go to sleep", re.I)
+                    r"(?:turn|switch) (?:the |your )?(?:listening|microphone|mic) off|(?:don't|do not) listen(?: to (?:me|us|this|anything))?(?: any ?more)?|stop hearing(?: me)?|hold|go to sleep", re.I)
+_BEFORE_ENOUGH = re.compile(rf"^(?:(?:{_CHAT}|no|nope|i|don't(?= (?:don't|do not)))\s+)+(?=(?:stop|don't|do not|turn|switch) )", re.I)
 WHILE_WRITING = re.compile(r"listen|\bmic", re.I)
 
 
@@ -97,5 +101,7 @@ def enough(text: str, name: str, writing: bool = False) -> bool:
     """Does it have to stop listening? writing: you dictate, so a mere "hold" is a word like any other."""
     called = re.compile(rf"\s*(?:(?:hey|ok|okay)\s+)?{re.escape(name)}\b[\s,]*", re.I)
     plainly = re.sub(rf"[\s,]+{re.escape(name)}[\s.!?]*$", "", called.sub("", text, count=1), flags=re.I)
-    said = re.sub(r"(?: (?:for|for now|for a while|for a moment))$", "", tidy(plainly))
+    said = re.sub(r"(?: (?:for|for now|for a while|for a moment)| (?:jell[yio]\w*|gelly|julio|julie|nova))$", "", tidy(plainly))
+    if not writing or plainly != text:  # "yeah don't don't listen", "no no I don't listen"
+        said = _BEFORE_ENOUGH.sub("", said)
     return bool(ENOUGH.fullmatch(said)) and (not writing or plainly != text or bool(WHILE_WRITING.search(said)))

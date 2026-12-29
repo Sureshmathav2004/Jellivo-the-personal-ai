@@ -14,6 +14,7 @@ import re
 import time
 from urllib.parse import quote, quote_plus
 
+from .chains import Chains
 from .desktop import BROWSERS
 from .heed import tidy
 from .memory import SECRET, Memory
@@ -43,6 +44,14 @@ TOGGLES = re.compile(r"\w|space|f11|caps_?lock|media_play_pause|(?:audio_)?volum
 VAGUE = set("a an the my our your i me we you can want to of for in on at up with open play search find look show go start run put get bring take make turn set switch use".split())
 FAILED = re.compile(r"\b(?:couldn|can['’]?t|cannot|unable|sorry|didn['’]?t|doesn['’]?t|isn['’]?t|wasn['’]?t|not|no|failed|instead|but)\b", re.I)
 PARTS = re.compile(r"\b(?:and|then|but|or|also|after|before|with|without|if)\b", re.I)
+
+
+STARTS = re.compile(r"(?:(?:you know|i think|i want you to|i need you to|i'd like you to|go ahead and|go and|so|well|then|um+|uh+|can you|could you|can|quickly|let's|try to) )+(?=\w+ )")
+
+
+def said_plainly(said: str) -> str:
+    """ "Close the file explorer", "um close file explorer" and "I want you to close the file explorer" are the same request."""
+    return " ".join(w for w in tidy(STARTS.sub("", tidy(said), count=1) if STARTS.match(tidy(said)) else said).split() if w not in ("the", "a", "an"))
 
 
 def place(window) -> str:
@@ -144,7 +153,7 @@ class Trail:
         if "x" in args or "y" in args or tool == "click" and not clicked:
             return self.spoil(f"{tool} at a place without a name")
         if tool == "click":
-            args = {"what": args.get("what") or clicked, "name": clicked} | {k: v for k, v in args.items() if k in ("button", "double")}
+            args = {"what": args.get("what") or clicked, "name": clicked} | {k: v for k, v in args.items() if k in ("button", "double", "kind")}
         self.steps.append({"tool": tool, "args": args})
 
 
@@ -154,6 +163,7 @@ class Ways:
         self.db.execute("CREATE TABLE IF NOT EXISTS ways(id INTEGER PRIMARY KEY, said TEXT, steps TEXT, place TEXT, ends TEXT, known INTEGER, used INTEGER DEFAULT 0, ts REAL)")
         self.db.execute("DELETE FROM ways WHERE NOT known AND ts < ?", (time.time() - KEEP_DAYS * 86400,))
         self.db.commit()
+        self.chains = Chains(self.db)
         self._last: tuple[int, float] = (0, 0.0)  # the one that was used or seen last, and when
         self.trouble = ""  # why the last one wasn't learned, for the log
 
@@ -166,13 +176,14 @@ class Ways:
         """Claude has done this for you. True: from now on it needs no thinking."""
         said, steps = tidy(said), trail.steps
         self.trouble = (trail.trouble or not 1 <= len(steps) <= MOST_STEPS and f"{len(steps)} steps" or not learnable(said, steps) and "it means something else each time"
-                        or (len(answer.split()) > LONGEST_ANSWER or answer.rstrip().endswith("?") or FAILED.search(answer)) and "its answer says more than that it is done" or SECRET.search(json.dumps(steps)) and "it is secret"
+                        or len(answer.split()) > LONGEST_ANSWER and "it told you something" or answer.rstrip().endswith("?") and "it asked you something" or FAILED.search(answer) and "its answer says that something is missing" or SECRET.search(json.dumps(steps)) and "it is secret"
                         or self.db.execute("SELECT 1 FROM put_aside WHERE what = ?", (f"way {said}",)).fetchone() and "it was deleted")
         if self.trouble:
             return False
         where = "" if steps[0]["tool"] in ANYWHERE else trail.began
         before = [w for w in self._rows("place = ?", where) if app(w["ends"]) == app(ends)]
-        same = [w for w in before if w["said"] == said]
+        same = [w for w in before if said_plainly(w["said"]) == said_plainly(said)]
+        said = same[0]["said"] if same else said  # as you said it the first time
         if any(shape(w["steps"]) == shape(steps) for w in same):
             self._keep(said, steps, where, ends, True)
             return True
@@ -202,11 +213,11 @@ class Ways:
         if not learnable(said):
             return ""
         for way in self._rows("NOT known"):
-            if way["said"] == said or differ(said, way["said"]):
+            if (alike := said_plainly(way["said"]) == said_plainly(said)) or differ(said, way["said"]):
                 steps = json.dumps(way["steps"], ensure_ascii=False)
                 if len(steps) > 900:
                     return ""
-                if way["said"] == said:
+                if alike:
                     return f"\n[You did this for me before, and these steps worked: {steps}. If they fit what you see, do them again in one go with do_steps]"
                 return f"\n[For something like it, “{way['said']}”, these steps worked: {steps}. If that fits, do it in the same way for what I ask now, in one go with do_steps]"
         return ""
@@ -216,7 +227,7 @@ class Ways:
         """The way to do this, if there is one: {"id", "blank"}."""
         said = tidy(said)
         ways = self._rows("known")
-        if found := next((w for w in ways if w["said"] == said), None):
+        if found := next((w for w in ways if BLANK not in w["said"] and said_plainly(w["said"]) == said_plainly(said)), None):
             return {"id": found["id"], "blank": ""}
         for way in sorted(ways, key=lambda w: -len(w["said"])):
             if BLANK in way["said"]:
@@ -241,6 +252,8 @@ class Ways:
     def doubt(self, number: int | None = None, within: float = DOUBT_SECONDS) -> bool:
         """It went wrong, or you say so. It has to work twice again before it counts."""
         last, when = self._last
+        if number is None and self.chains.doubt(within):
+            return True
         if number is None and (not last or time.monotonic() - when > within):
             return False
         gone = self.db.execute("DELETE FROM ways WHERE id = ?", (number or last,)).rowcount
@@ -250,7 +263,7 @@ class Ways:
 
     # ---- for you to see ------------------------------------------------------------
     def listed(self) -> list[dict]:
-        return [{"id": w["id"], "said": w["said"].replace(BLANK, "…"), "used": w["used"]} for w in self._rows("known")]
+        return [{"id": w["id"], "said": w["said"].replace(BLANK, "…"), "used": w["used"]} for w in self._rows("known")] + self.chains.listed()
 
     def forget_seen(self, said: str | None = None) -> None:
         """You have deleted this request from the history, or all of it."""
@@ -258,7 +271,11 @@ class Ways:
         self.db.commit()
 
     def forget(self, number: int | None = None) -> None:
-        """You have deleted it, so it isn't learned again. None: all of them, also what was seen only once."""
+        """You have deleted it, so it isn't learned again. None: all of them, also what was seen only once. Below zero: what follows on something else."""
+        if number is None or number < 0:
+            self.chains.forget(None if number is None else -number)
+            if number is not None:
+                return
         for way in self._rows("id = ?", number) if number is not None else []:
             self.memory.put_aside(f"way {way['said']}")
         self.db.execute("DELETE FROM ways" + (" WHERE id = ?" if number is not None else ""), (number,) if number is not None else ())

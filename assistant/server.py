@@ -7,13 +7,16 @@ Binary messages: first byte 1 = microphone (16 kHz), 2 = speech (24 kHz), 3 = sc
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import datetime
 import json
 import re
 import secrets
+import sys
 import time
 import webbrowser
+from pathlib import Path
 from difflib import SequenceMatcher
 from typing import Callable
 from urllib.parse import urlsplit
@@ -44,11 +47,16 @@ WAS_ME = re.compile(r"\W*(?:(?:jellivo|nova|hey|yes|yeah|no|okay|ok|hello|but)\W
 MIC, SPEECH, SCREEN, LAPTOP = b"\x01", b"\x02", b"\x03", b"\x04"
 CALL_SECONDS = 25  # from the name until a page listens. Chrome may have to start first
 SOFT_SECONDS, SOFT_CALL_SECONDS, SOFT_WORK_SECONDS = 3, 12, 8  # how long a video stays softer after your last word, after the name, and at most while it works
+PHONE_LOOK_SECONDS = 3  # how often to look whether your phone has joined
 LOCKED_SECONDS = 60  # nobody is there any more, so it stops listening
 COOKIE = "paired"
 AWAKE_SECONDS = 12 * 3600  # for a reminder this close, the laptop doesn't fall asleep by itself while it is plugged in
 LATE_SECONDS = 120
 JUST_RANG_SECONDS = 60  # so long "okay" is about the reminder
+GAP_SECONDS = 20  # so long a phone that you were talking to may be gone, as in a tunnel, and then just goes on
+LATE_TOUCH = 2.0  # seconds. A tap that was so long on its way meant a screen that may be another one now
+SHARPNESS = ((1.0, 60), (0.75, 50), (0.55, 42), (0.4, 38))  # of the picture for the phone: size and quality. The slower the line, the further down
+SLOW_PICTURE, FAST_PICTURE = 0.4, 0.2  # seconds that a picture took until the phone showed it
 LOW_BATTERY = 20  # percent. Below that, the laptop may fall asleep although it is watching something for you
 
 
@@ -68,12 +76,22 @@ class Client:
         self.voice = ""  # which of the laptop's voices this phone plays. Empty: it reads out itself
         self.width = 1280
         self.seen = asyncio.Event()
+        self.seen_at = 0.0
+        self.mics = 0  # how many pieces of sound came since you began to talk
+        self.transport: asyncio.Transport | None = None
+        self._ways: collections.deque[float] = collections.deque(maxlen=8)
 
     def push(self, item: dict | bytes) -> None:
         try:
             self.outbox.put_nowait(item)
-        except asyncio.QueueFull:
-            pass  # a stalled phone must not stall the laptop
+        except asyncio.QueueFull:  # a stalled phone must not stall the laptop
+            if self.role == "phone" and self.transport:  # and it would have missed something. So it comes back, and gets all of it
+                self.transport.abort()
+
+    def late(self, at: float) -> float:
+        """How many seconds longer this was on its way than the quickest of the last messages. at: when it was sent, on the phone's own clock, in milliseconds."""
+        self._ways.append(way := time.monotonic() - at / 1000)
+        return way - min(self._ways)
 
     async def pump(self) -> None:
         while True:
@@ -107,8 +125,18 @@ class Server:
         self._left_out = "", 0.0  # the beginning of a sentence that wasn't yours, and when
         self._speaker: Client | None = None
         self._pairing: asyncio.Task | None = None
+        self._code_until = 0.0  # so long a phone that connects is probably the one that has just scanned the code
+        self._gap: asyncio.Task | None = None  # the phone that you were talking to is gone for a moment
+        self._gone: Client | None = None  # that phone
+        self._gap_said: list[str] = []  # what you had said just before
+        self._told: collections.deque[tuple[int, str, str]] = collections.deque(maxlen=60)  # number, who and text: for a phone that comes back
+        self._count, self._run = 0, secrets.token_hex(4)
+        self._saying = ""
+        self._status: dict = {}
+        self._done: collections.deque[str] = collections.deque(maxlen=300)  # requests that came already. A phone sends one again when it doesn't know
         self.quit = asyncio.Event()
         self.http_options = http_options
+        self.reports: dict[int, Path] = {}  # what was found out for you, and you haven't opened yet
         self.ringing: dict[int, dict] = {}  # reminders that nobody has answered yet
         self._rang_at = -1e9  # the last of them
         self._tasks: set[asyncio.Task] = set()
@@ -135,7 +163,7 @@ class Server:
         brain.job_over = self.job_over
         brain.tools.how_to_answer = lambda: "" if not self.speaker or self.config["mind"] == "gemini" else "Say “yes” or “no”" if self.guarded else "Say “Jellivo, yes” or “no”".replace("Jellivo", self.config["name"])
         brain.tools.lecture = self.lecture
-        brain.tools.announce = self.research_over
+        brain.tools.announce, brain.tools.opened_file = self.research_over, self.report_seen
         brain.stays = lambda: bool(self.speaker and self.speaker.role == "laptop")
         brain.tools.rung, brain.tools.answer_reminder = lambda: [c["text"] for c in self.ringing.values()], self.answer_reminder
         brain.tools.not_me = lambda: self.own.not_me() if self.guarded else ""
@@ -156,7 +184,7 @@ class Server:
             self.aside.listens(False)
         if not client:
             self.own.rest()
-        if self.ears.phone and self.ears.phone is not client:
+        if self.ears.phone and self.ears.phone not in (client, self._gone):
             self.ears.rest()
         self.await_name()
 
@@ -225,6 +253,8 @@ class Server:
                                             lambda out: loop.call_soon_threadsafe(self.broadcast, {"t": "creature_out", "on": out}),
                                             lambda *wish: loop.call_soon_threadsafe(self.wish, *wish), self.config["creature_at"])
             self.desktop.creature.start()
+            for number, file in self.reports.items():
+                self.desktop.creature.heed({"t": "report", "id": number, "title": file.stem})
 
     # ---- without the window -----------------------------------------------------
     def talk(self) -> None:
@@ -346,6 +376,11 @@ class Server:
             self.brain.tools.answer(*about)
         elif what == "ring":
             self.later(self.ring_done(*about))
+        elif what == "report":
+            self.later(self.open_report(*about))
+        elif what == "offer":
+            self.brain.tools.ways.chains.settle(*about)
+            self.brain.tools.show_notes()
         elif what == "was_me":
             self.later(self.was_me(*about))
         elif what == "moved":
@@ -478,7 +513,28 @@ class Server:
         for client in list(self.clients):
             await client.ws.close()
 
+    def keep_for_later(self, message: dict) -> dict:
+        """A phone that was away gets it when it is back. So that it knows what it has, these have a number."""
+        kind = message["t"]
+        if kind == "caption" and message["who"] == "ai":
+            self._saying = message["text"]
+        text = self._saying if kind == "caption_end" and message["who"] == "ai" else message["text"] if kind in ("note", "error") else ""
+        if not text:
+            return message
+        self._count += 1
+        self._told.append((self._count, "ai" if kind == "caption_end" else "note", text))
+        return message | {"n": f"{self._run}:{self._count}"}
+
+    def missed(self, seen: str) -> list[dict]:
+        run, _, number = seen.partition(":")
+        if run != self._run or not number.isdecimal():
+            return []
+        return [{"who": who, "text": text} for n, who, text in self._told if n > int(number)][-8:]
+
     def broadcast(self, message: dict) -> None:
+        message = self.keep_for_later(message)
+        if message["t"] == "status":
+            self._status = message
         if message["t"] == "voice_off":
             self.speaker = None
         if message["t"] == "hush":
@@ -669,13 +725,34 @@ class Server:
         if away() >= AWAY_SECONDS:
             self.job_over(news.title, news.text)
 
-    def research_over(self, title: str, note: str) -> None:
+    def research_over(self, title: str, note: str, file: Path | None = None) -> None:
         """You asked for this, but you are doing something else now: it is shown, and never read out."""
         self.memory.log(RANG, f"told you: {title}")
         self.broadcast({"t": "note", "text": f"{title}. {note}"})
         self.later(self.on_windows(title, note, quiet=True))
         if away() >= AWAY_SECONDS:
             self.job_over(title, note)
+        if file:  # the notification goes away by itself. This stays beside the creature until you have seen it
+            number = max(self.reports, default=0) + 1
+            self.reports[number] = file
+            self.broadcast({"t": "report", "id": number, "title": file.stem})
+
+    def report_seen(self, file: Path) -> None:
+        for number in [n for n, there in self.reports.items() if there == file]:
+            del self.reports[number]
+            self.broadcast({"t": "report_done", "id": number})
+
+    async def open_report(self, number: int, show: bool) -> None:
+        """You clicked Open or Not now."""
+        if not (file := self.reports.get(number)):
+            return
+        self.report_seen(file)
+        if show:
+            try:
+                await asyncio.get_running_loop().run_in_executor(self.desktop.hands, self.desktop.open_file, file)
+            except Exception as error:
+                print("report:", type(error).__name__, error)
+                self.broadcast({"t": "note", "text": f"I can’t open it. It’s in {file.parent.name}, as {file.stem}."})
 
     def job_over(self, title: str, note: str) -> None:
         """A big job took a while, so you may have gone away meanwhile."""
@@ -786,16 +863,24 @@ class Server:
             return ws
 
         client = Client(ws, role, hears)
-        client.aside = aside
         client.app = "android" if "Android" in request.headers.get("User-Agent", "") else "iphone"
+        client.aside, client.transport = aside, request.transport
+        if type(hello.get("at")) in (int, float):
+            client.late(hello["at"])
         self.clients.add(client)
         if role == "lecture":
             self.lecture.came(client)
+        if role == "phone" and time.monotonic() < self._code_until:  # the code has done its work, so it needn't be seen any longer
+            self._code_until = 0.0
+            for other in self.clients:
+                if other.role == "laptop":
+                    other.push({"t": "pairing_note", "text": "Your phone is connected. On the phone, open Settings in my page to put me on its Home Screen and to turn on reminders."})
         self.stay_awake()
         pump = asyncio.create_task(client.pump())
         client.push({"t": "welcome", "role": role, "name": self.config["name"], "eyes": self.brain.eyes_on,
                      "has_key": bool(self.config.api_key()), "mind": self.config["mind"], "agent_command": self.config["agent_command"], "phone_app": self.config["phone_app"], "claude_model": self.config["claude_model"],
                      "own_pointer": bool(self.config["own_pointer"]), "creature": self.config["creature"], "notes": self.memory.notes(),
+                     "missed": self.missed(str(hello.get("seen", ""))[:40]) if role == "phone" else [], "n": f"{self._run}:{self._count}",
                      "hotkey": self.config["hotkey"], "hotkey_free": self.shortcut_free, "autostart": autostart.is_on(),
                      "hey": self.hey(), "routines": self.memory.routines(), "reminders": self.memory.reminders(), "meetings": self.memory.meetings(), "ask_meetings": bool(self.config["ask_meetings"]), "town": self.config["town"],
                      "watches": [{"id": w["id"], "what": w["what"]} for w in self.memory.watches()],
@@ -809,6 +894,8 @@ class Server:
             client.push(jobs.card())
         if limits := getattr(self.brain, "limits", None):
             client.push(limits.card())
+        if role == "phone" and self._status.get("state") == "working":
+            client.push(self._status)
         self.ears.find()
         if role == "laptop" and not client.aside:
             self._look_over = asyncio.create_task(self.look_over(client))
@@ -824,13 +911,20 @@ class Server:
                     if message.data[:1] == MIC and (client is self.learner or client is self.speaker and self.guarded):
                         self.own.hear(message.data[1:])
                     if message.data[:1] == MIC and client is self.speaker:
+                        client.mics += 1
                         if self.ears.phone:
                             self.ears.sound(message.data)
                         else:
                             await self.brain.hear(message.data[1:])
                 elif message.type == WSMsgType.TEXT:
                     try:
-                        await self.handle(client, json.loads(message.data))
+                        m = json.loads(message.data)
+                        if number := str(m.get("n", ""))[:40]:
+                            client.push({"t": "got", "n": number})
+                            if number in self._done:
+                                continue
+                            self._done.append(number)
+                        await self.handle(client, m)
                     except (KeyError, TypeError, ValueError) as error:
                         client.push({"t": "error", "text": f"That didn't work: {error}"})
         finally:
@@ -845,11 +939,43 @@ class Server:
             if self.aside.page is client:
                 self.aside.gone()
             if self.speaker is client:
+                if gap := role == "phone" and not self.quit.is_set():
+                    self._gone, self._gap_said, self._gap = client, [], self.later(self.wait_for_phone())
                 self.speaker = None
-                await self.brain.set_voice(False)
+                if not gap:
+                    await self.brain.set_voice(False)
             self.ears.find()
             self.stay_awake()
         return ws
+
+    async def wait_for_phone(self) -> None:
+        await asyncio.sleep(GAP_SECONDS)
+        self._gap = self._gone = None
+        self.speaker = None  # and nobody listens for it any more
+        await self.brain.set_voice(False)
+
+    async def go_on(self, client: Client) -> bool:
+        """The phone is back, and you are still talking to it. False when it was away for too long."""
+        before = self.speaker if self.speaker and self.speaker.role == "phone" else self._gone if self._gap else None
+        if not before or before is client:
+            return False
+        if self._gap:
+            self._gap.cancel()
+        self._gap = self._gone = None
+        client.mics, client.held, client.voice = before.mics, before.held, client.voice or before.voice
+        listens = self.ears.phone is before
+        if listens:
+            self.ears.phone = client
+        self.speaker = client
+        if before.transport:
+            before.transport.abort()  # it may still look as if it were there
+        client.push({"t": "go_on", "got": client.mics, "ears": listens})
+        client.push(self._status if self._status.get("state") == "working" else {"t": "status", "state": "listening"})
+        said, self._gap_said = self._gap_said, []
+        for text in said:
+            client.push({"t": "hearing", "kind": "heard", "text": text})
+            await self.handle(client, {"t": "say", "text": text}, straight=True)
+        return True
 
     async def hands(self, function, *args) -> None:
         await asyncio.get_running_loop().run_in_executor(self.desktop.hands, function, *args)
@@ -857,6 +983,11 @@ class Server:
     async def handle(self, client: Client, m: dict, straight: bool = False) -> None:
         """straight: the phone's words, from the page that listens for it. The way over the phone and back would take as long as the network does, twice."""
         d, kind, tools = self.desktop, m["t"], self.brain.tools
+        late = client.late(float(m["at"])) if "at" in m else 0.0
+        if kind == "ping":
+            return client.push({"t": "pong"})
+        if kind in ("tap", "drag", "scroll", "type", "keys") and late > LATE_TOUCH:
+            return client.push({"t": "too_late", "what": kind})
         if kind in ("say", "partly", "paused") and not m.get("typed") and hasattr(self.brain, "put_right"):
             m = {**m, "text": self.brain.put_right(str(m["text"])[:4000])}
         if kind in ("say", "partly", "paused") and not m.get("typed") and not straight and client is self.ears.phone and self.ears.straight:
@@ -879,7 +1010,10 @@ class Server:
             if d.creature and kind != "voice":
                 d.creature.hear(str(m["text"])[:4000] if client.role == "laptop" else "")
         if kind == "voice":
-            await self.voice(client, bool(m["on"]))
+            if not (m["on"] and m.get("again") and await self.go_on(client)):
+                await self.voice(client, bool(m["on"]))
+                if m.get("again"):
+                    client.push({"t": "go_on", "got": -1, "ears": False})
         elif kind in ("reader", "sample") and client.role == "phone":
             client.voice = next((v["id"] for v in voice.voices() if v["id"] == m["voice"]), "")
             if kind == "sample":
@@ -912,6 +1046,8 @@ class Server:
             self.lecture.hears(str(m["kind"]), str(m["text"])[:4000])
         elif kind == "hearing" and client is self.ears.page:
             phone, how, text = self.ears.phone, str(m["kind"]), str(m["text"])[:4000]
+            if how == "heard" and phone is self._gone:  # you had said it when the connection broke
+                self._gap_said.append(text)
             phone.push({"t": "hearing", "kind": how, "text": text})
             self.ears.straight = how != "failed"  # then the iPhone may listen by itself
             if phone is self.speaker and (kind := {"partly": "partly", "paused": "paused", "heard": "say"}.get(how)):
@@ -945,6 +1081,7 @@ class Server:
             if m["on"]:
                 client.view = asyncio.create_task(self.stream(client))
         elif kind == "seen":
+            client.seen_at = time.monotonic()
             client.seen.set()
         elif kind == "laptop_sound" and client.role == "phone":
             self.play_here(client, m["on"] is True)
@@ -1066,14 +1203,14 @@ class Server:
         elif client.role == "laptop" and kind == "pair":
             if self._pairing and not self._pairing.done():
                 self._pairing.cancel()
-            self._pairing = asyncio.create_task(self.pair(client))
+            self._pairing = asyncio.create_task(self.pair(client, str(m.get("step", ""))))
         elif client.role == "laptop" and kind == "unpair":
             self.config.unpair_phone()
             self.memory.forget_phones()
             for other in list(self.clients):
                 if other.role == "phone":
                     await other.ws.close(code=4401, message=b"unpaired")
-            client.push({"t": "pairing_note", "text": "Every phone is disconnected. “Show pairing code” gives you a new code."})
+            client.push({"t": "pairing_note", "text": "Every phone is disconnected. “Connect a phone” gives you a new code."})
 
     # ---- only your voice --------------------------------------------------------
     @property
@@ -1226,7 +1363,10 @@ class Server:
             client.push({"t": "mind_note", "text": problem})
 
     async def voice(self, client: Client, on: bool) -> None:
-        client.held = False
+        client.held, client.mics = False, 0
+        if on and self._gap:
+            self._gap.cancel()
+            self._gap = self._gone = None
         if on:
             if why := self.not_chosen(client):
                 return client.push({"t": "voice_off", "why": why})
@@ -1251,17 +1391,30 @@ class Server:
             self.speaker = None
             await self.brain.set_voice(False)
 
-    async def pair(self, client: Client) -> None:
-        """Set up the phone's address if needed, and show the code."""
+    async def pair(self, client: Client, step: str = "") -> None:
+        """Take you through everything that is missing, one thing at a time, and show the code in the end. step: "install" or "code", which you have clicked."""
         loop = asyncio.get_running_loop()
-        note = lambda text: loop.call_soon_threadsafe(client.push, {"t": "pairing_note", "text": text})
+        note = lambda text, **more: loop.call_soon_threadsafe(client.push, {"t": "pairing_note", "text": text, **more})
+
+        def sign_in(link: str) -> None:
+            note("Step 2 of 4. Sign in to Tailscale in the page that just opened in your browser, or make a free account there. I go on by myself after that.")
+            webbrowser.open(link)
 
         def turn_on(link: str) -> None:
-            note("Turn on HTTPS in the Tailscale page that just opened in your browser. The code then shows here by itself.")
+            note("Step 2 of 4. Turn on HTTPS in the Tailscale page that just opened in your browser. I go on by myself after that.")
             webbrowser.open(link)  # in your own browser, where you are signed in
 
         note("One moment…")
         try:
+            if not (tailscale := connect_phone.program()):
+                if step != "install":
+                    return note("Step 1 of 4. Your phone reaches this laptop through Tailscale, a free program that connects only your own devices, encrypted. "
+                                + ("Click Install, and install it from the page that opens." if sys.platform == "darwin" else "When you click Install, Windows asks whether it may change your device: choose Yes."), button="Install Tailscale", step="install")
+                note("Step 1 of 4. Installing Tailscale. That takes a minute or two. If Windows asks, choose Yes.")
+                tailscale = await asyncio.to_thread(connect_phone.install)
+                await asyncio.to_thread(connect_phone.runs, tailscale, connect_phone.STARTS_SECONDS)
+            if await asyncio.to_thread(connect_phone.runs, tailscale) != "Running":
+                await asyncio.to_thread(connect_phone.sign_in, tailscale, sign_in)
             url = await asyncio.to_thread(connect_phone.connect, self.config["port"], turn_on)
         except connect_phone.NotYet as problem:
             return note(str(problem))
@@ -1269,32 +1422,53 @@ class Server:
             return note(f"Tailscale didn’t answer: {error}")
         self.config.values["phone_url"] = url
         self.config.save()
+        end = time.monotonic() + connect_phone.WAIT_SECONDS
+        if step != "code" and not await asyncio.to_thread(connect_phone.has_phone, tailscale):
+            note("Step 3 of 4. Scan this with your phone’s camera, install Tailscale there, and sign in to the same account as on this laptop. I go on by myself after that.",
+                 svg=self.code(connect_phone.DOWNLOAD), button="My phone has it already", step="code")
+            while not await asyncio.to_thread(connect_phone.has_phone, tailscale):
+                if time.monotonic() > end:
+                    return note("I haven’t seen your phone in Tailscale yet. Click “Connect a phone” when you want to go on.")
+                await asyncio.sleep(PHONE_LOOK_SECONDS)
+        self._code_until = time.monotonic() + connect_phone.WAIT_SECONDS
         client.push(self.pairing())
 
-    def pairing(self) -> dict:
-        url = self.config["phone_url"].rstrip("/")
+    @staticmethod
+    def code(link: str) -> str:
         import qrcode
         import qrcode.image.svg
 
-        link = f"{url}/#{self.config['phone_token']}"
-        svg = qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage, border=2).to_string().decode()
-        return {"t": "pairing", "svg": svg, "link": link}
+        return qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage, border=2).to_string().decode()
+
+    def pairing(self) -> dict:
+        link = f"{self.config['phone_url'].rstrip('/')}/#{self.config['phone_token']}"
+        return {"t": "pairing", "svg": self.code(link), "link": link}
 
     async def stream(self, client: Client) -> None:
         """Send the screen as fast as this phone can take it, and nothing while it is still."""
         loop, last, was_off = asyncio.get_running_loop(), None, False
+        step, quick, sent, there, still, sharp = 0, 0, 0.0, None, 0.0, True  # step: in SHARPNESS. sharp: the last picture was as good as it gets
         client.seen.set()
 
         def capture():
             image = self.desktop.grab()
             print_ = image.reduce(4).tobytes()
-            if print_ == last:
+            if print_ == last and (sharp or time.monotonic() - still < 0.4):
                 return print_, None
-            return print_, self.desktop.jpeg(image, client.width, 60)
+            size, quality = SHARPNESS[step if print_ != last else 0]
+            return print_, self.desktop.jpeg(image, round(client.width * size), quality)
 
         while True:
             began = time.monotonic()
             await client.seen.wait()
+            if sent and client.seen_at > sent:
+                took, sent = client.seen_at - sent, 0.0
+                if not (sharp and step):  # the one good picture in between says nothing about the small ones
+                    quick = quick + 1 if took < FAST_PICTURE else 0
+                    if took > SLOW_PICTURE:
+                        step = min(step + 1, len(SHARPNESS) - 1)
+                    elif quick >= 12:
+                        step, quick = max(step - 1, 0), 0
             try:
                 fingerprint, jpeg = await loop.run_in_executor(self.desktop.eyes, capture)
             except Exception as error:
@@ -1304,9 +1478,13 @@ class Server:
                 await asyncio.sleep(1)
                 continue
             x, y = self.desktop.cursor()
-            client.push({"t": "cursor", "x": round(x, 4), "y": round(y, 4)})
+            if there != (there := (round(x, 4), round(y, 4))):
+                client.push({"t": "cursor", "x": there[0], "y": there[1]})
+            if fingerprint != last:
+                still = time.monotonic()
             if jpeg:
-                last, was_off = fingerprint, False
+                sharp = step == 0 or fingerprint == last
+                last, was_off, sent = fingerprint, False, time.monotonic()
                 client.seen.clear()
                 client.push(SCREEN + jpeg)
             await asyncio.sleep(max(0.005, 1 / 20 - (time.monotonic() - began)))

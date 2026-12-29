@@ -15,7 +15,25 @@ let ws, role, retry = 0, hasKey = false, mind = 'claude', [token, ...wishes] = l
 let talkSoon = wishes.includes('talk'), aside = wishes.includes('aside'); // aside: this window is hidden, you see only the jellyfish on your desktop
 if (token.length > 20) { store.token = token; history.replaceState(null, '', '/'); }
 
-const send = (message) => ws?.readyState === 1 && ws.send(message instanceof Uint8Array ? message : JSON.stringify(message));
+const send = (message) => ws?.readyState === 1 && (ws.send(message instanceof Uint8Array ? message : JSON.stringify(message)), true);
+// What you ask for must arrive once, also over a line that breaks: it is sent again until the laptop says that it got it.
+const waiting = new Map();
+const KEEP = 60000; // after that you may not want it any more
+function surely(message, p) {
+  const n = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  if (message.t === 'stop') for (const [old, w] of waiting) if (w.message.t === 'say') { waiting.delete(old); w.p?.classList.remove('waiting'); }
+  waiting.set(n, { message: { ...message, n }, at: Date.now(), p });
+  if (!send({ ...message, n })) p?.classList.add('waiting');
+}
+function sendAgain() {
+  for (const [n, { message, at, p }] of waiting) {
+    if (Date.now() - at < KEEP) { send(message); continue; }
+    waiting.delete(n); p?.classList.remove('waiting');
+    if (message.t !== 'say') continue;
+    const note = line('note', `This didn’t reach your laptop: “${message.text}”`), b = document.createElement('button');
+    b.textContent = 'Send it now'; b.onclick = () => { note.remove(); surely({ ...message, n: undefined }, p); }; note.append(b);
+  }
+}
 const status = (text, mood = 'ready') => { $('status').textContent = text; phase = mood; showMood(); };
 // What is going on: the circle and the little light show it.
 let phase = 'ready', aloud = false, still = 0;
@@ -31,11 +49,14 @@ function voice(on) { // between two sentences it doesn't stop
 }
 
 // ---- connection ------------------------------------------------------------
+let news = 0, asked = 0, again = 0, lost = 0; // when: the laptop was last heard, it was asked if it is there, it is tried again (a timer), the connection was lost
 function connect() {
+  clearTimeout(again); again = 0; asked = Date.now();
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => send({ t: 'hello', token: store.token || '', hears: speech.able, aside });
+  ws.onopen = () => send({ t: 'hello', token: store.token || '', hears: speech.able, aside, seen: store.seen || '', at: Date.now() });
   ws.onmessage = ({ data }) => {
+    news = Date.now();
     if (typeof data === 'string') return on[JSON.parse(data).t]?.(JSON.parse(data));
     const kind = new Uint8Array(data, 0, 1)[0], body = data.slice(1);
     if (kind === 1) talking && !far ? speech.first(new Int16Array(body)) : feed(body); // what you said right after its name, or the iPhone's microphone
@@ -43,17 +64,44 @@ function connect() {
     if (kind === 3) draw(body);
     if (kind === 4) far || laptopSound?.port.postMessage(new Int16Array(body));
   };
-  ws.onclose = ({ code }) => {
-    if (talking) stopTalking(false);
+  ws.onclose = gone;
+}
+function gone({ code }) {
+    const phone = role === 'phone' && code !== 4401;
+    if (talking && !phone) stopTalking(false);
     if (code === 4401) {
       android?.unpaired();
       $('hint').textContent = app ? 'Scan the code on your laptop again with the camera, then add a new icon from Safari.' : role === 'phone' ? 'Scan the code on your laptop again.' : 'Open this page from the laptop, or scan the code there.';
       return status('Not paired', 'lost');
     }
-    status('Can’t reach your laptop. Trying again…', 'lost');
-    setTimeout(connect, Math.min(500 * 2 ** retry++, 8000));
-  };
+    lost ||= Date.now(); joining = true;
+    for (const { p } of waiting.values()) p?.classList.add('waiting');
+    if (phone && talking && Date.now() - lost > 20000) { stopTalking(false); line('note', 'The connection was gone for too long, so I stopped listening. Tap the circle when it’s back.'.replace('circle', $('creature').value === 'off' ? 'circle' : 'jellyfish')); }
+    if (phone && Date.now() - lost > 12000 && !$('no-line')) line('note', 'I still can’t reach your laptop. Is it on, and awake? Is Tailscale on, here and there?').id = 'no-line';
+    document.body.classList.add('cut'); status(phone ? 'No connection, trying…' : 'Can’t reach your laptop. Trying again…', 'lost');
+    again = setTimeout(connect, Math.min(500 * 2 ** retry++, phone ? 3000 : 8000));
 }
+// A phone that changes from Wi-Fi to mobile data, or wakes up, often keeps a connection that is dead and doesn't say so. So ask, and begin a new one when no answer comes.
+function drop() { const old = ws; old.onclose = old.onmessage = old.onopen = null; old.close(); gone({ code: 1006 }); }
+function isThere(patience) {
+  if (document.hidden || again) return;
+  if (ws.readyState > 1 || Date.now() - Math.max(asked, news) > patience) return drop();
+}
+setInterval(() => {
+  if (role !== 'phone' && ws?.readyState !== 0) return;
+  isThere(6000);
+  if (!document.hidden) send({ t: 'ping', at: Date.now() });
+}, 2000);
+let looking = 0;
+function lookNow() { // it is in your hand again, or has another network
+  if (role !== 'phone' || document.hidden) return;
+  retry = 0;
+  if (again) return connect();
+  asked = Date.now(); send({ t: 'ping', at: asked }); clearTimeout(looking);
+  looking = setTimeout(() => { if (news < asked && !again && !document.hidden) { drop(); connect(); } }, 2000);
+}
+for (const what of ['online', 'pageshow']) addEventListener(what, lookNow);
+navigator.connection?.addEventListener?.('change', lookNow);
 
 async function pairIcon() { // so that an icon on the Home Screen is paired as well. Safari asks for the manifest only while the page loads
   const { status } = await fetch('/keep', { method: 'POST', body: store.token || '' });
@@ -67,7 +115,7 @@ const busyWith = { dictation: 'Writing what you say', lesson: 'Watching you', jo
 const words = { connecting: 'Connecting…', ready: 'Ready', listening: 'Listening', asleep: 'Resting', stopped: 'Stopped', offline: 'Can’t reach the AI' };
 const on = {
   welcome(m) {
-    retry = 0; role = m.role; hasKey = m.has_key;
+    retry = 0; lost = 0; document.body.classList.remove('cut'); $('no-line')?.remove(); role = m.role; hasKey = m.has_key;
     const keys = m.hotkey.replace(/[<>]/g, '').replaceAll('+', ' + ').replace(/\b[a-z]/g, (l) => l.toUpperCase());
     const shortcut = m.hotkey_free ? `Press ${keys} from any app to talk.` : `Click the ${m.creature === 'off' ? 'circle' : 'jellyfish'} to talk. Another app already uses ${keys}: choose other keys under “hotkey” in data\\settings.json.`;
     $('hint').textContent = role === 'laptop' ? `${shortcut} Press Esc twice to stop me.` : `Tap the ${m.creature === 'off' ? 'circle' : 'jellyfish'} and talk. Tap the picture to click, drag with two fingers to scroll, pinch to zoom.`;
@@ -79,7 +127,13 @@ const on = {
     $('starts').hidden = m.autostart == null; on.autostart({ on: m.autostart }); $('quit').textContent = `Quit ${m.name}`;
     own.welcome(m); on.eyes({ on: m.eyes }); on.notes(m); about.learn({ on: m.learn }); about.copies({ on: m.copies }); about.coders({ on: m.coders }); on.doing({ what: m.doing }); $('asks').replaceChildren(); on.job({ state: '' }); log.welcome(m, app);
     voices = m.voices ?? []; sendReader();
-    if (role === 'phone') { watch(true); if (laptopSound) send({ t: 'laptop_sound', on: true }); pairIcon(); }
+    if (role === 'phone') { navigator.serviceWorker?.register('sw.js').catch(() => {}); watch(true); if (laptopSound) send({ t: 'laptop_sound', on: true }); pairIcon(); }
+    for (const { who, text } of m.missed ?? []) { // while there was no connection
+      if (who === 'ai' && open.ai) { open.ai.textContent = text.trim(); delete open.ai; } else line(who, text.trim());
+    }
+    store.seen = m.n ?? '';
+    if (talking && role === 'phone') send({ t: 'voice', on: true, again: true }); else joining = false;
+    sendAgain();
     if (talkSoon) startTalking();
     talkSoon = false;
     if (mind === 'gemini' && !hasKey) on.need_key({});
@@ -93,6 +147,19 @@ const on = {
     if (unwanted) return;
     rate = m.rate; reading.push(m.text);
     if (playing && far) send({ t: 'saying', text: m.text, on: true });
+  },
+  got(m) { waiting.get(m.n)?.p?.classList.remove('waiting'); waiting.delete(m.n); },
+  pong() {},
+  go_on(m) { // you were talking when the connection broke: it goes on, with what you said meanwhile
+    if (!talking) return send({ t: 'voice', on: false });
+    if (m.got >= 0) { const kept = sounds.filter(([i]) => i >= m.got); joining = false; for (const [, packet] of kept) send(packet); } else { sounds = []; count = 0; joining = false; }
+    if (!m.ears && mind !== 'gemini') listen();
+    if (held === 'task' || held === 'you') send({ t: 'hold', on: true });
+  },
+  too_late() {
+    if ($('too-late')) return;
+    const p = line('note', 'That touch reached the laptop too late, so I left it. Look at the picture, and do it again.'); p.id = 'too-late';
+    setTimeout(() => p.remove(), 8000);
   },
   ears(m) { lend(m, send); }, // this page listens for the iPhone
   saying(m) { speech.overhear(m.text, m.on); },
@@ -119,7 +186,7 @@ const on = {
     far = false; speech.listen(source, hears); // then with what the iPhone has itself
   },
   caption(m) { const p = open[m.who] ??= line(m.who === 'ai' ? 'ai' : 'you', ''); p.textContent = m.text.trim(); scrollDown(); },
-  caption_end(m) { if (m.who === 'ai' && open.ai?.textContent.endsWith('?')) orb.show('unsure', 4); delete open[m.who]; },
+  caption_end(m) { if (m.who === 'ai' && open.ai?.textContent.endsWith('?')) orb.show('unsure', 4); delete open[m.who]; keepPlace(m); },
   creature(m) { showCreature(m.where); },
   creature_out(m) { orb.leave(m.on); },
   hush() { speech.hush(); player.hush(); speaker?.port.postMessage('hush'); },
@@ -127,7 +194,7 @@ const on = {
   voice_off(m) { stopTalking(false); line('note', m.why); },
   shown() { aside = false; tellPlace(); scrollDown(); },
   toggle_voice() { talking ? stopTalking() : startTalking(); },
-  error(m) { line('note', m.text); },
+  error(m) { line('note', m.text); keepPlace(m); },
   autostart(m) { $('autostart').checked = m.on; },
   bye() { // it was turned off
     if (role !== 'laptop') return;
@@ -155,15 +222,18 @@ const on = {
   key_saved() { hasKey = true; $('key-note').textContent = 'Saved. Close this and start talking.'; $('key').value = ''; },
   pairing(m) {
     $('qr').innerHTML = m.svg; // made by this laptop's own server
-    $('qr').append('Scan with the Personal AI app, or with the phone’s camera to use its browser. Treat it like a password.');
+    $('qr').append('Last step. Scan this with the app, or with your phone’s camera and open the link. Treat it like a password: whoever scans it can use this laptop.');
   },
-  pairing_note(m) { $('qr').textContent = m.text; },
+  pairing_note(m) {
+    $('qr').innerHTML = m.svg ?? ''; $('qr').append(m.text);
+    if (m.button) $('qr').append(Object.assign(document.createElement('button'), { type: 'button', className: 'strong', textContent: m.button, onclick: () => send({ t: 'pair', step: m.step }) }));
+  },
   notes(m) { log.routines(m.routines); about.notes(m); },
   learn: about.learn, copies: about.copies, coders: about.coders, note_note: about.note,
   doing(m) { doing = m.what; about.doing(doing); if (talking && phase === 'listening') status(busyWith[doing] ?? words.listening, 'listening'); scrollDown(); },
   job(m) { job.show(m, send); scrollDown(); },
   limit: plan.show,
-  note(m) { line('note', m.text); },
+  note(m) { line('note', m.text); keepPlace(m); },
   ask(m) {
     if (held === 'task') hold('asked'); // so that you can answer it with your voice
     const card = document.createElement('div'); card.className = 'ask'; card.id = `ask-${m.id}`;
@@ -171,7 +241,7 @@ const on = {
     h.textContent = m.title; pre.textContent = m.detail;
     for (const [label, allow] of [['Don’t', false], ['Allow', true]]) {
       const b = document.createElement('button'); b.textContent = label; if (allow) b.className = 'allow';
-      b.onclick = () => send({ t: 'answer', id: m.id, allow }); row.append(b);
+      b.onclick = () => surely({ t: 'answer', id: m.id, allow }, b); row.append(b);
     }
     const how = document.createElement('p'); how.textContent = m.say ? `${m.say}, or press a button.` : ''; how.hidden = !m.say;
     card.append(h, pre, how, row); $('asks').append(card); navigator.vibrate?.(80);
@@ -209,7 +279,8 @@ function line(kind, text) {
   scrollDown(); return p;
 }
 function scrollDown() { $('talk').scrollTop = $('talk').scrollHeight; }
-function ask(text) { line('you', text); send({ t: 'say', text, typed: true }); }
+function ask(text) { surely({ t: 'say', text, typed: true }, line('you', text)); }
+function keepPlace(m) { if (m.n) store.seen = m.n; }
 const hour = new Date().getHours();
 $('greeting').textContent = `Good ${hour < 5 || hour > 17 ? 'evening' : hour < 12 ? 'morning' : 'afternoon'}.\nWhat shall we do?`;
 for (const idea of $('ideas').children) idea.onclick = () => ask(idea.textContent);
@@ -223,6 +294,7 @@ const reader = () => voices.find((v) => v.id === store.reader) ?? voices.find((v
 const sendReader = () => { if (voices.length) send({ t: 'reader', voice: reader().id }); };
 const level = (v) => orb.level(Math.min(1, v * 1.8));
 let worklets, limit;
+let sounds = [], count = 0, joining = false; // the last ten seconds of the microphone, how many pieces there were, and: they wait until the connection is back
 
 async function openAudio() { // begins within a tap, so an iPhone allows it
   if (!audio) {
@@ -277,7 +349,7 @@ async function rest(on) {
     const again = await navigator.mediaDevices.getUserMedia(MICROPHONE).catch(() => null);
     if (!again) return stopTalking();
     if (!talking || stream || playing) return again.getTracks().forEach((t) => t.stop());
-    stream = again; hold(held); source = audio.createMediaStreamSource(stream); source.connect(mic); audio.resume();
+    stream = again; hold(held); source = audio.createMediaStreamSource(stream); source.connect(mic); audio.resume(); watchMic();
     if (!far) speech.listen(source, hears);
   }, 350);
 }
@@ -307,9 +379,9 @@ async function startTalking() {
     if (role === 'laptop') send({ t: 'echo', gone: String(stream.getAudioTracks()[0].getSettings().echoCancellation) });
     takeSound(() => mind === 'gemini' || far || own.only()); // else the browser listens itself, below
     lendNoMore();
-    talking = true; android?.talking(true); send({ t: 'voice', on: true }); $('hold').hidden = role !== 'phone'; hold('');
+    sounds = []; count = 0; joining = false; talking = true; android?.talking(true); send({ t: 'voice', on: true }); $('hold').hidden = role !== 'phone'; hold('');
     if (mind !== 'gemini') listen();
-    if (role === 'phone') awake = await navigator.wakeLock?.request('screen').catch(() => null); // the screen stays on while you talk
+    if (role === 'phone') { stayOn(); watchMic(); }
     $('orb').setAttribute('aria-pressed', 'true'); $('orb').setAttribute('aria-label', 'Stop talking');
   } catch (error) {
     const why = error.name === 'NotAllowedError' && !/system/i.test(error.message) ? `I need the microphone. ${aside ? 'Open my window, click the jellyfish there' : 'Allow it for this page'} and ${aside ? 'allow it once.' : 'try again.'}` : noMicrophone(error);
@@ -318,6 +390,28 @@ async function startTalking() {
 }
 const system = navigator.platform.startsWith('Mac') ? 'macOS' : 'Windows';  // of the laptop, when this is its window
 if (system === 'macOS') $('starts').firstElementChild.textContent = $('starts').textContent.trim().replace('Windows', 'this Mac');
+async function stayOn() { awake = await navigator.wakeLock?.request('screen').catch(() => null); } // the screen stays on while you talk
+// A phone call or Siri takes the microphone away, and an iPhone doesn't always give it back by itself.
+function watchMic() {
+  const track = stream?.getAudioTracks()[0]; if (!track) return;
+  track.onended = hearAgain;
+  track.onmute = () => { if (talking && !document.hidden) status('The phone uses the microphone for something else', 'lost'); };
+  track.onunmute = () => { audio.resume(); if (talking && phase === 'lost' && !joining) status(words.listening, 'listening'); };
+}
+let hearing = false;
+async function hearAgain() {
+  if (!talking || document.hidden || hearing || !stream) return; // hidden: when you are back
+  if (awake?.released !== false) stayOn();
+  audio.resume();
+  if (stream?.getAudioTracks()[0]?.readyState === 'live') return;
+  hearing = true;
+  try {
+    const fresh = await navigator.mediaDevices.getUserMedia(MICROPHONE);
+    if (!talking) return fresh.getTracks().forEach((t) => t.stop());
+    source?.disconnect(); stream = fresh; hold(held); source = audio.createMediaStreamSource(stream); source.connect(mic); watchMic();
+    if (!far && mind !== 'gemini') speech.listen(source, hears);
+  } catch (error) { stopTalking(); line('note', `I can’t hear you any more: ${noMicrophone(error)}`); } finally { hearing = false; }
+}
 function noMicrophone(error) {
   if (error.name === 'NotFoundError') return 'I can’t find a microphone. Plug one in or turn it on, then try again. You can also type to me.';
   if (error.name === 'NotAllowedError' || error.name === 'NotReadableError') return `${role === 'laptop' ? system : 'Your phone'} doesn’t let me use the microphone.${role === 'laptop' ? ` Look in the ${system} settings under Privacy & security, Microphone, and close other apps that use it.` : ''} You can also type to me.`;
@@ -330,7 +424,8 @@ function takeSound(wanted) {
     level(peak / 32768);
     if (!wanted()) return;
     const packet = new Uint8Array(1 + data.byteLength); packet[0] = 1; packet.set(new Uint8Array(data.buffer), 1);
-    send(packet);
+    if (role === 'phone' && talking) { sounds.push([count++, packet]); if (sounds.length > 250) sounds.shift(); }
+    if (!joining) send(packet);
   };
   source = audio.createMediaStreamSource(stream);
   source.connect(mic);
@@ -359,7 +454,7 @@ function listen() {
       (now ??= line(own.only() ? 'you maybe' : 'you', '')).textContent = `${text}…`; scrollDown();
     },
     paused(text) { send({ t: 'paused', text }); },
-    heard(text) { if (!own.only()) on.hush(); (now ??= line(own.only() ? 'you maybe' : 'you', '')).textContent = text; now.classList.toggle('asked', own.only()); now = null; scrollDown(); send({ t: 'say', text }); },
+    heard(text) { if (!own.only()) on.hush(); (now ??= line(own.only() ? 'you maybe' : 'you', '')).textContent = text; now.classList.toggle('asked', own.only()); now = null; scrollDown(); role === 'phone' && !far ? surely({ t: 'say', text }) : send({ t: 'say', text }); },
     not() { now?.remove(); now = null; },
     failed(why) { stopTalking(); line('note', why); if (aside) send({ t: 'trouble', text: why }); },
     waiting(gone) {
@@ -404,7 +499,7 @@ $('orb').onclick = () => (talking ? stopTalking() : startTalking());
 $('say').onsubmit = (e) => { e.preventDefault(); const text = $('text').value.trim(); if (!text) return; ask(text); $('text').value = ''; };
 $('write').onclick = () => { const on = document.body.classList.toggle('writing'); $('write').setAttribute('aria-expanded', on); if (on) $('text').focus(); };
 $('install').hidden = app;
-$('stop').onclick = () => send({ t: 'stop' });
+$('stop').onclick = () => surely({ t: 'stop' }, $('stop'));
 $('eyes').onclick = () => send({ t: 'eyes', on: $('eyes').getAttribute('aria-pressed') !== 'true' });
 $('settings').onclick = (e) => { if (e.target === $('settings')) $('settings').close(); }; // a tap beside it
 $('open-settings').onclick = () => { $('voice').replaceChildren(...(voices.length ? voices.map((v) => new Option(v.name, v.id, false, v === reader())) : speech.voices().map((v) => new Option(v.name, v.name, false, v === speech.chosenVoice())))); $('language').value = speech.language(); $('settings').showModal(); };
@@ -473,14 +568,18 @@ $('sound-check').onclick = async () => {
 $('language').onchange = ({ target }) => { speech.chooseLanguage(target.value); sendReader(); if (talking) { stopTalking(); startTalking(); } };
 log.start(send); about.start(send); own.start(send, forLesson);
 $('settings').addEventListener('close', () => { $('qr').replaceChildren(); if (naming) $('teach-name').click(); if (!$('lesson').hidden) { send({ t: 'teach', on: false }); own.stop(); } });
-document.querySelectorAll('[data-key]').forEach((b) => { b.onclick = () => send({ t: 'keys', keys: b.dataset.key }); });
+document.querySelectorAll('[data-key]').forEach((b) => { b.onclick = () => send({ t: 'keys', keys: b.dataset.key, at: Date.now() }); });
 $('right-click').onclick = (e) => e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true');
 
 // ---- the laptop screen ---------------------------------------------------------
 const canvas = $('view'), paint = canvas.getContext('2d');
 let zoom = { s: 1, x: 0, y: 0 }, cursor = { x: -1, y: -1 };
 const watch = (on) => send({ t: 'view', on, width: Math.min(1920, Math.round(innerWidth * devicePixelRatio)) });
-document.addEventListener('visibilitychange', () => role === 'phone' && watch(!document.hidden));
+document.addEventListener('visibilitychange', () => {
+  if (role !== 'phone') return;
+  lookNow(); watch(!document.hidden);
+  if (!document.hidden && talking) hearAgain();
+});
 
 async function draw(bytes) {
   const read = () => createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
@@ -527,7 +626,7 @@ $('stage').addEventListener('pointermove', (e) => {
       const r = $('stage').getBoundingClientRect(), cx = now.x - r.left, cy = now.y - r.top, s = Math.min(6, Math.max(1, zoom.s * now.d / last.d));
       zoom.x = cx - (cx - zoom.x) * s / zoom.s; zoom.y = cy - (cy - zoom.y) * s / zoom.s; zoom.s = s; place();
     }
-    if (gesture.kind === 'scroll') { gesture.carry += (now.y - last.y) / 22; const dy = Math.trunc(gesture.carry); if (dy) { gesture.carry -= dy; send({ t: 'scroll', dy, ...spot(from.x, from.y) }); } }
+    if (gesture.kind === 'scroll') { gesture.carry += (now.y - last.y) / 22; const dy = Math.trunc(gesture.carry); if (dy) { gesture.carry -= dy; send({ t: 'scroll', dy, ...spot(from.x, from.y), at: Date.now() }); } }
     gesture.last = now;
   }
 });
@@ -536,9 +635,9 @@ const lift = (e) => {
   if (gesture.kind === 'tap') {
     const right = $('right-click').getAttribute('aria-pressed') === 'true' || Date.now() - gesture.t > 550;
     const at = spot(gesture.x, gesture.y);
-    if (inside(at)) { send({ t: 'tap', ...at, button: right ? 'right' : 'left' }); $('right-click').setAttribute('aria-pressed', 'false'); }
+    if (inside(at)) { send({ t: 'tap', ...at, button: right ? 'right' : 'left', at: Date.now() }); $('right-click').setAttribute('aria-pressed', 'false'); }
   }
-  if (gesture.kind === 'drag') { const a = spot(gesture.x, gesture.y), b = spot(e.clientX, e.clientY); if (inside(a) && inside(b)) send({ t: 'drag', x1: a.x, y1: a.y, x2: b.x, y2: b.y }); }
+  if (gesture.kind === 'drag') { const a = spot(gesture.x, gesture.y), b = spot(e.clientX, e.clientY); if (inside(a) && inside(b)) send({ t: 'drag', x1: a.x, y1: a.y, x2: b.x, y2: b.y, at: Date.now() }); }
   gesture = fingers.size ? { kind: 'done' } : null;
 };
 $('stage').addEventListener('pointerup', lift); $('stage').addEventListener('pointercancel', lift);

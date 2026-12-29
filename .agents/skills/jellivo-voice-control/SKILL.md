@@ -31,7 +31,7 @@ Run the commands in Jellivo's folder, the one with `Start.cmd`. On a Mac, use th
    - To change only one of the two, leave the other out.
 5. Do what the answer lists under "Still to do", so that the app and the agent are really connected:
    - **The agent isn't signed in, or has no key.** The customer signs in or pastes the key themselves, in that agent's own window or in Jellivo's Settings.
-   - **The phone isn't connected.** The customer starts Jellivo with `Start.cmd`, double-clicks `Connect phone.cmd`, opens Settings in Jellivo, presses "Show pairing code" and scans it with the phone. The README says how to get each app.
+   - **The phone isn't connected.** The customer starts Jellivo with `Start.cmd`, opens Settings in Jellivo, clicks "Connect a phone" and follows its four steps. The README says how to get each app.
 6. Run the command from step 1 again, and tell the customer which app and which agent are now in use. If something is still to do, say that too.
 
 ## Rules

@@ -61,7 +61,8 @@ class Researching:
     """The part of the tools that looks things up on its own."""
 
     look_into = staticmethod(by_agent)
-    announce = staticmethod(lambda title, text: None)  # shows that one is ready, without a sound
+    announce = staticmethod(lambda title, text, file=None: None)  # shows that one is ready, without a sound
+    opened_file = staticmethod(lambda file: None)  # you have opened a file, perhaps one of these
 
     def _studies(self) -> list[dict]:
         return self.__dict__.setdefault("_all_studies", [])
@@ -108,7 +109,7 @@ class Researching:
                 docx(f"# {title}\n{text}", file, title)
                 return file
             study.update(file=await asyncio.to_thread(write), said=said, state="ready")
-            self.announce(f"Research ready: {title}", f"{said} It’s in {study['folder'].name}, as {study['file'].stem}.".strip())
+            self.announce(f"Research ready: {title}", f"{said} It’s in {study['folder'].name}, as {study['file'].stem}.".strip(), study["file"])
         except asyncio.CancelledError:
             study["state"] = "stopped"
         except Exception as error:

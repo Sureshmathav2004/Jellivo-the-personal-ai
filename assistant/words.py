@@ -15,6 +15,10 @@ NAMES = [(re.compile(pattern, re.I), name) for pattern, name in (
     (r"\b(?:clot|clod|klaud|claud|clawed|clawd)\b(?!-)", "Claude"),
     (rf"(?<=\b)({_VERB}(?: the| my)?) cloud\b{_OTHER_CLOUD}", r"\1 Claude"),
     (r"^\W*(?:the )?cloud(?=(?:,? not .*)?\W*$)", "Claude"),
+    (rf"^(\W*(?:(?:and|okay|ok|now|so|then|please|just|can you|could you)\W+)*)as (?:to )?(?:the )?(?:cloud|claude)\b{_OTHER_CLOUD}(?=\W+\w)", r"\1ask Claude"),
+    (r"^(\W*(?:(?:and|okay|ok|now|so|then|please|just|can you|could you)\W+)*)(?:as|ask) (?:to )?the judge\b(?=\W+\w)", r"\1ask ChatGPT"),
+    (rf"\b((?:type|write|paste|put) (?:(?:it|this|that) )?(?:in|into)) the cloud\b{_OTHER_CLOUD}", r"\1 Claude"),
+    (r"\b(?:charge ?i?ti|chat ?i?ti|taggi ?bi?ti|chargi ?bi?ti|charge ?bity|chat ?bity)\b", "ChatGPT"),
     (r"\banthropi\w*[ -]?cloud\b", "Claude"),
     (r"\b(ask(?: the)?) (?:clock|clark|club)\b", r"\1 Claude"),
     (r"\bcloud(?= (?:app|code|chat|session|skill|task|(?:has |is |to |will )?(?:complete[sd]?|finish(?:es|ed)?|done|repl(?:y|ies|ied)|answer(?:s|ed)?|running))\b)", "Claude"),
@@ -23,6 +27,7 @@ NAMES = [(re.compile(pattern, re.I), name) for pattern, name in (
     (r"\b(?:git|get|kit) hub\b", "GitHub"),
     (r"\b(?:link ring|linkering|linked ring|link din)\b|\blinked in\b(?! (?:the|a|an|my|this|that|your)\b)", "LinkedIn"),
     (r"\b(?:vs|v s|cs) (?:code|score|cord|court|card|core|coat)\b", "vs code"),
+    (r"\b((?:click|play|open|press|choose|select|start)(?: on)?(?: the)? (?:first|second|third|fourth|fifth|next|last|previous)) (?:so for|so far|sofa|safa|sofar|sung)(?=\W*$)", r"\1 song"),
     (r"\bvisual studio (?:cord|court|card|score|coat)\b", "Visual Studio Code"),
 )]
 # Its own name is no word that a browser knows. These are nothing else, wherever they stand.
@@ -55,7 +60,7 @@ _NEEDS = r"(?:(?:open|type|write|search|look|click|tap|select|switch|go|find|sho
 _SURELY = re.compile(rf"{_LEAD}{_NEEDS}|(?:(?:and|now|then|so|okay|ok|yes|yeah|no|please|just|also|hey|jellivo|nova) )*(?:can|could|will|would) you|{_LEAD}i (?:want|said|mean|need)(?: you)?(?: to)?|"
                      r"(?:.* )?(?:the|an?|my|your|and|or|because|between|called|named)", re.I)
 _MAYBE = re.compile(r".* (?:to|in|on|at|of|for|from|with|into|before|after|than|then|like|if|but|is|are|as|about|until|by)", re.I)
-_CLOSED = re.compile(r".*\b(?:what|who|whose|where|which|how|when)\b.*|.*\b(?:turn|turned|switch|switched|log|logged|sign|signed|zoom|go|come|keep|carry|move|hold|plug|check|stay|lock|leave|put|play)\b(?: \w+){0,4} (?:in|on)|"
+_CLOSED = re.compile(r".+ (?:from now|later|early|and so) on|.*\b(?:what|who|whose|where|which|how|when)\b.*|.*\b(?:turn|turned|switch|switched|log|logged|sign|signed|zoom|go|come|keep|carry|move|hold|plug|check|stay|lock|leave|put|play)\b(?: \w+){0,4} (?:in|on)|"
                      # "go back to the page before", "have I seen this before", "is the wifi on", and "the dentist is at three, remind me an hour before"
                      r".*\b(?:page|day|night|week|month|year|one|like|as|than) before|(?:have|has|did|was|were)\b.* before|(?:is|are) .+ on|"
                      r".*\b(?:at|on|i have|i've|there's|there is|tomorrow|today|tonight)\b.* (?:remind|tell|wake|call|warn) me .*\b(?:seconds?|minutes?|hours?|days?|weeks?) (?:before|after)", re.I)

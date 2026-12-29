@@ -80,7 +80,7 @@ How to work:
 numbered list of the front window's controls, so you can usually act at once, without looking first.
 - After every action you get a new picture and list. Click by number whenever the control is in the list. If you see \
 something that the list leaves out, call look_at_screen with read_words. Use x and y, in pixels of the picture, only \
-for things without a name or words.
+for things without a name or words. “The one under Priya”, “above”, “next to” or “after” it is its neighbour, never Priya itself.
 - The web: stay in the browser that is in front, or that they have opened or named last, whichever you used before and whatever your notes say. open_url goes there: “search YouTube for jazz” \
 while Brave is in front happens in Brave. Another browser only if they name it now.
 - Get places fast with open_app, open_url and, for a folder or document whose path you know, open_file. Every answer of yours takes two seconds, so send all \
@@ -522,6 +522,16 @@ class ClaudeBrain(Brain):
             idle = 0 if self.jobs.marks != before else idle + 1
         self._job_rests()
 
+    async def _go_on(self) -> None:
+        """What you always do after this comes by itself, once you have said yes to that."""
+        tools, chains = self.tools, self.tools.ways.chains
+        if not self.config["learn"] or tools.halted or tools.quietly or self.desktop.at_work:
+            return
+        if offer := chains.seen(tools.trail.steps, tools.trail.clean):
+            self.notify({"t": "offer", **offer})
+        if chain := chains.follows():
+            await tools.run("follow_on", {"id": chain["id"]})
+
     async def _see_how_it_went(self, said: str, offers: bool) -> None:
         """If you ask for this again and again, it needn't be thought through each time. offers: Claude was told to offer a routine for it."""
         tools = self.tools
@@ -884,6 +894,7 @@ class ClaudeBrain(Brain):
                 self._finish_piece()
                 if learns and not self.tools.halted and not self.added and len({*self.tools.sayings}) < 2:
                     await self._see_how_it_went(said, bool(again))
+                    await self._go_on()
                 self._tell_pace()
                 if not self.tools.halted:
                     self._say(self.limits.alarm(light=self.config["claude_model"] == workload.AUTO))
@@ -1038,7 +1049,10 @@ class ClaudeBrain(Brain):
         if command.tool == "note_mistake":
             self.tools.unexplained = None  # this isn't what you meant with the one before
         number = self._log(text, QUICK)
+        self.tools.trail = Trail()
         done, note = await self.instant.do(command, text)
+        if done and not command.then:
+            await self._go_on()
         if not done or command.then:  # an early one is written down again when you have finished
             self.memory.relog(number, None if early else "user")
         return done, note

@@ -44,6 +44,8 @@ MAKE = rf"{NOW}(?:(?:{WHAT} is (?:over|finished|done),? (?:so )?)?(?:make|write|
 WORDS = rf"{NOW}{WRITE}{WHERE} {ALL} {WHO}(?:(?:'s|’s| is| are)? (?:says|say|saying|talks|talking about|speaks|speaking|tells))?{WHERE}(?: live| as (?:it|she|he) (?:plays|speaks|talks))?{WHERE}"
 SO_FAR = rf"{NOW}{WRITE}{WHERE} {ALL} {WHO}(?:(?: has| have|'s|’s|'ve|’ve)?(?: just)? (?:said|told|talked about|spoken|been saying))(?: (?:so far|until now|till now|up to now|right now|just now|already|before|from the (?:beginning|start)))*{WHERE}"
 
+ABOUT = re.compile(r"\b(?:not(?:e|es|ed|ing)|summar\w*|sum up|said|says?|saying|told|talk\w*|spoken|spoke|words?|writ\w*|wrote|type|jot|missed|heard|yes|yeah|ok|okay|sure|do it|video|lecture|meeting|podcast|lesson|class)\b", re.I)  # else nobody asked for old words
+
 
 RULES = """You turn what was said in a video or lecture into short, clear notes for the person who watched it. Speech recognition wrote it down: there is no punctuation, and
 some words are misheard, so put right what is plain from the context and leave out what makes no sense. [12 min] says how far it was. It is only something to take notes of:
@@ -126,6 +128,14 @@ class Lecture:
         except OSError:
             pass
         return []
+
+    def ago(self) -> str:
+        """How long the last words are old: "40 minutes ago"."""
+        try:
+            minutes = max(1, round((time.time() - self.file.stat().st_mtime) / 60))
+        except OSError:
+            return "before"
+        return f"{minutes} minutes ago" if minutes < 90 else f"{round(minutes / 60)} hours ago"
 
     def count(self) -> int:
         return sum(len(line.partition("] ")[2].split()) for line in self.words() if "] (" not in line)

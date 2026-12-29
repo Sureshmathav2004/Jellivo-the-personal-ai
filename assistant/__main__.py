@@ -209,6 +209,15 @@ def quiet_goodbyes(loop: asyncio.AbstractEventLoop, context: dict) -> None:
         loop.default_exception_handler(context)
 
 
+async def know_the_apps(desktop: Desktop, after: float = 15) -> None:
+    """Ask once for the names of the installed apps, when the start is over. Until they are known, "the calculator, quick" sounds like some other talk."""
+    await asyncio.sleep(after)
+    try:
+        await asyncio.to_thread(desktop.apps)
+    except Exception as error:  # it asks again when you open one
+        print("apps:", type(error).__name__)
+
+
 async def main() -> None:
     hold()
     tell_crashes()
@@ -255,7 +264,9 @@ async def main() -> None:
         print(f"You can close the small window to save memory: click the jellyfish or press {keys}, and talk.")
     else:
         print(f"Another app already uses {keys}. Choose other keys under hotkey in {config.path}, then start me again.")
+    knowing = asyncio.create_task(know_the_apps(server.brain.desktop))
     await server.quit.wait()
+    knowing.cancel()
     await runner.cleanup()
     await asyncio.to_thread(close_window, config.data)
 

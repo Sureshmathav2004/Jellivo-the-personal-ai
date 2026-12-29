@@ -70,7 +70,7 @@ def address(said: str) -> str | None:
 
 
 # "Search for jazz" on YouTube is meant there. The end of the title says where they are.
-HERE = {"youtube": r"- YouTube\b", "amazon": r"\bAmazon\.", "ebay": r"\beBay\b", "wikipedia": r"- Wikipedia\b", "reddit": r"\bReddit\b", "google maps": r"- Google Maps\b", "netflix": r"\bNetflix\b", "gmail": r"- Gmail\b", "google drive": r"- Google Drive\b"}
+HERE = {"youtube": r"(?:^|- |\) )YouTube(?= [-–—] |$)", "amazon": r"\bAmazon\.", "ebay": r"\beBay\b", "wikipedia": r"- Wikipedia\b", "reddit": r"\bReddit\b", "google maps": r"(?:^|- )Google Maps\b", "netflix": r"\bNetflix\b", "gmail": r"- Gmail\b", "google drive": r"- Google Drive\b"}
 
 
 def search_from(title: str, words: str) -> str:
@@ -82,7 +82,7 @@ STRAIGHT = """Straight there, instead of clicking through pages: one open_url wi
 Google Calendar, a new event: calendar.google.com/calendar/render?action=TEMPLATE&text=…&dates=20260131T150000/20260131T160000. A way: google.com/maps/dir/?api=1&origin=…&destination=…. Most shops and sites have an address for a search too."""
 KEYS = [
     (r"- Gmail\b|\bGmail\b", "Gmail", "a mail that is open: reply, archive and delete are buttons in the list, use their numbers. A new mail and a search: the addresses above. Ctrl+Enter sends (only when they want that)"),
-    (r"- YouTube\b", "YouTube", "k pause, f full screen, m mute, j and l ten seconds, shift+n next, c subtitles, 0 to the beginning, shift+. and shift+, speed. Click no box first"),
+    (HERE["youtube"], "YouTube", "k pause, f full screen, m mute, j and l ten seconds, shift+n next, c subtitles, 0 to the beginning, shift+. and shift+, speed. Click no box first"),
     (r"- Google (?:Docs|Slides)\b", "Google Docs", "ctrl+f find, ctrl+h replace, ctrl+alt+1 to 3 heading, ctrl+alt+0 plain text, ctrl+shift+8 list, ctrl+k link, alt+/ any menu by its name, such as download"),
     (r"- Google Sheets\b", "Google Sheets", "ctrl+j or F5 goes to a cell, type =SUM(B2:B5) and enter, ctrl+shift+v only the values, alt+/ any menu by its name"),
     (r"- (?:Microsoft )?Word\b", "Word", "ctrl+h replace, ctrl+home the beginning, ctrl+end the end, f12 save as, ctrl+b i u, ctrl+alt+1 to 3 heading, ctrl+shift+l list, ctrl+e centred, ctrl+enter new page, alt+q any command by its name"),

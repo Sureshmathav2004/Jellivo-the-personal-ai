@@ -20,6 +20,7 @@ from .heed import tidy
 from .tools import Tools
 from .words import by_sound
 
+ALWAYS = re.compile(r"(?:(?:yes|yeah|ok|okay) )*(?:always(?: do (?:that|it|this|both))?|do (?:that|it|this|both) (?:always|every time|from now on))(?: (?:please|from now on))?|(?P<no>(?:no )*(?:not always|(?:don't|do not|never) (?:always )?do (?:that|it|both)(?: always| every time)))")
 REMEMBERED_SECONDS = 45  # how long "again" means the last command
 BRIEF = """Good morning. [That is a request for the morning brief. You have just told them: "{said}" Now find out the rest: \
 today's appointments in their calendar, and which unread mail needs them. Go by your notes on which calendar and mail they use. \
@@ -205,7 +206,7 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (r"close (?:this |the |that |the current )?tab", lambda: press("ctrl+w", with_tabs)),
     (r"(?:reopen|restore|bring back|open) (?:the |that |my )?(?:last closed |closed |last )tab(?: again)?|reopen (?:the |that )?tab",
      lambda: press("ctrl+shift+t", in_browser)),
-    (r"(?:go )?back(?: (?:a|one) page)?", lambda: press("alt+left", with_tabs)),
+    (r"(?:go |take me )?back(?: (?:a|one) page| (?:to )?where i was(?: before)?| to (?:the )?(?:last page|previous page|page before))?", lambda: press("alt+left", with_tabs)),
     (r"go forward(?: (?:a|one) page)?", lambda: press("alt+right", with_tabs)),
     (r"(?:refresh|reload)(?: (?:the|this) page| it)?", lambda: press("f5", with_tabs, shows=False)),
     (rf"zoom (in|out){SIZE}", zoom),
@@ -272,7 +273,9 @@ RULES: list[tuple[str, Callable[..., Command | None]]] = [
     (r"(open|launch|start|go to|switch to) (?:up )?(?:the )?(.+?)(?: app| website)?", lambda verb, name: Command("open", {"verb": verb, "name": name})),
 ]
 RULES = [(re.compile(pattern), make) for pattern, make in RULES]
-ROUTINE = re.compile(r"(?:(?:start|run|do|open|play|use|activate|go into|switch to|turn on|put on|switch on) )?(?:the |my )?(.+?)(?: on)?")
+_BEGIN = r"start|run|do|open|play|use|activate|go into|go to|go with|switch to|turn on|put on|switch on|begin|launch|set up|get|have|i want|i need|i'd like|time for|it's|it is|it's time for|ready for"
+LEADS = re.compile(rf"(?:let's|let us|okay|now|and|so|i want to|time to|{_BEGIN}|the|my|our|a) ")
+TAILS = re.compile(r" (?:on|now|thing|routine|again|mode|please|for me|time|once more|today)$")
 AGAIN = re.compile(r"(?:do (?:it|that) )?(?:again|once more|one more time)|(?:a (?:little )?(?:bit )?)?more|keep going")
 FILLERS = re.compile(r"^(?:(?:no|nope|yeah|yes|yep|oh|ah|um+|uh+|so|well|actually|alright|all right|then|hello|hi|bro|buddy|i (?:said|mean|meant)|i want you to|i want to|you (?:have|need) to|let's|go ahead and|try to)\s+)+"
                      r"|(?:\s+(?:also|too|as well|right|right now|at once|quickly|then|bro|buddy|okay|ok|yeah))+$")
@@ -309,7 +312,7 @@ def understand(text: str) -> Command | None:
     if there := shortcuts.address(said):
         return Command("open_url", {"url": there})
     if (found := shortcuts.PLAIN.fullmatch(said)) and not shortcuts.MORE.search(said) and found["words"] not in shortcuts.VAGUE:
-        return Command("search_here", {"words": found["words"]}, in_browser)
+        return Command("search_here", {"words": re.sub(r"^(?:some|an?|for) (?=.)|(?<=.) instead$", "", found["words"])}, in_browser)
     if shortcuts.STOP.fullmatch(said):
         return Command("research", {"stop": True}, spoken=True)
     return None
@@ -346,15 +349,32 @@ class Instant:
         text = self.name_last.sub("", text) or text
         if last and AGAIN.fullmatch(tidy(text)):
             return last if time.monotonic() - when < REMEMBERED_SECONDS else None
+        if self.tools.ways.chains.offered and (answer := ALWAYS.fullmatch(tidy(text))):
+            return Command("settle_offer", {"on": not answer["no"]}, spoken=True)
         memory = self.tools.memory
         if self.tools.config["learn"] and (way := self.tools.ways.known(text)):
             return Command("follow_way", way)
         if memory.corrected(text):  # the plain way was wrong the last time. The AI knows what you meant
             return None
-        if (said := tidy(text)) and (known := memory.named(said) or memory.named(ROUTINE.fullmatch(said)[1])):
+        if (said := tidy(text.replace("’", "'"))) and (known := memory.named(said) or self._routine(said)):
             return Command("run_routine", known)
         plainly, shorter = understand(text), understand(bare) if (bare := without_fillers(text)) else None
         return shorter if shorter and (not plainly or plainly.tool == shorter.tool in ("open", "close_apps")) else plainly
+
+    def _routine(self, said: str) -> dict | None:
+        """The routine that is meant by "let's do my work time thing" or "home work", for "Homework". Not what only mentions it: "is it work time yet"."""
+        bare = lambda name: re.sub(r"\b(?:the|my|our|a)\b|\W", "", name.lower())
+        begins, heard = [said], {bare(said)}
+        while found := LEADS.match(begins[-1]):
+            begins.append(begins[-1][found.end():])
+        for name in begins:
+            heard.add(bare(name))
+            while name != (name := TAILS.sub("", name)):
+                heard.add(bare(name))
+        # "Study" alone could be anything, but "start study" is the study mode
+        modes = {bare(b) + "mode" for b in begins[1:]} if re.match(r"(?:(?:let's|okay|now) )?(?:start|begin|activate|go into|turn on|switch on|put on|time for|it's time for)\b", said) else set()
+        fits = [r for r in self.tools.memory.ready() if bare(r["name"]) in heard | modes]
+        return fits[0] if len(fits) == 1 else None
 
     def forget(self) -> None:
         """The AI knows about it and has done something since, so "again" is about that."""
@@ -395,7 +415,7 @@ class Instant:
         elif tool == "run_routine":  # like any request of yours, it may ask for a tap on Allow
             result = await self.tools.run(tool, {"id": args["id"]})
             how = result.get("result") or result["error"]
-            if "error" in result or "STOPPED" in how:
+            if "error" in result or "STOPPED" in how or "LEFT OUT" in how:
                 return False, f"\n[You have begun the routine “{args['name']}” already: {how}. Don't run it again, but do what is missing from it. If something in it doesn't exist here, say so]"
             self.done.append(said)
             self._last = (command, time.monotonic())

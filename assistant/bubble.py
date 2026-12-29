@@ -48,6 +48,7 @@ class Bubble:
     def __init__(self, clock: Callable[[], float] = time.monotonic):
         self.clock = clock
         self.waiting: dict[tuple, Card] = {}  # until you answer: questions about what Jellivo may do, and reminders
+        self.reports: dict[int | tuple, Card] = {}  # what was found out in the background, and offers, until you have seen it
         self.menu: Card | None = None
         self.talking = False  # with the laptop, and not with the iPhone. Only then does it show what is said
         self.heard, self.said, self.doing, self.aloud = "", "", "", False
@@ -70,6 +71,14 @@ class Bubble:
             self.waiting["ring", m["id"]] = Card(m["text"][:1].upper() + m["text"][1:], m["note"], dim=True, buttons=(*later, Button("Done", ("ring", m["id"], False), True)))
         elif what in ("ask_done", "ring_done"):
             self.waiting.pop((what.removesuffix("_done"), m["id"]), None)
+        elif what == "report":
+            self.reports[m["id"]] = Card(short(m["title"], 60), small="Your report is ready", buttons=(Button("Not now", ("report", m["id"], False)), Button("Open", ("report", m["id"], True), True)))
+        elif what == "offer":
+            self.reports["offer", m["id"]] = Card("Shall I always do this?", m["text"], small="Say “yes, always”, or choose", buttons=(Button("No", ("offer", m["id"], False)), Button("Yes, always", ("offer", m["id"], True), True)))
+        elif what == "offer_done":
+            self.reports.pop(("offer", m["id"]), None)
+        elif what == "report_done":
+            self.reports.pop(m["id"], None)
         elif what == "hush":
             self.said, self._until = "", 0.0
         elif what == "voice_off":
@@ -148,6 +157,9 @@ class Bubble:
         elif does[0] in ("answer", "ring"):
             self.waiting.pop(({"answer": "ask"}.get(does[0], does[0]), does[1]), None)
             return does
+        elif does[0] in ("report", "offer"):
+            self.reports.pop(does[1] if does[0] == "report" else does[:2], None)
+            return does
         else:
             return None if does[0] == "close" else does
 
@@ -170,6 +182,8 @@ class Bubble:
             return Card(text=f"{self.doing.rstrip('.…')}…", small=self.heard, dim=True) if self.doing else Card(text=self.heard, small="You")
         if self._hovered is not None and now - self._hovered > HINT_SECONDS:
             return Card(text="I’m listening. Click me to stop." if self.talking else "Click me to talk. Right-click for more.", dim=True)
+        if self.reports and not self.talking:  # last of all, and never over a film
+            return next(reversed(self.reports.values()))
         return None
 
     @property

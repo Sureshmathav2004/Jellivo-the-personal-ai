@@ -11,7 +11,7 @@ struct PairView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Connect to your laptop").font(.largeTitle.bold())
-            Text("On the laptop, open Settings and choose “Show pairing code”. Tailscale must be on, on both devices.").foregroundStyle(Color.dim)
+            Text("On the laptop, open Settings and choose “Connect a phone”. Tailscale must be on, on both devices.").foregroundStyle(Color.dim)
             Group {
                 if cameraAllowed { Scanner(found: pair) } else {
                     Text("Allow the camera in Settings > Apps > Personal AI, or paste the link below.").padding()

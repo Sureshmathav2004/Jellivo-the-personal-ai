@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         fun button(words: String, tapped: () -> Unit) = column.addView(Button(this).apply { text = words; isAllCaps = false; setOnClickListener { tapped() } })
 
         text("Connect to your laptop", 28f)
-        text("On the laptop, open Jellivo’s Settings and choose “Show pairing code”. Tailscale must be on, on both devices.", 16f)
+        text("On the laptop, open Jellivo’s Settings and choose “Connect a phone”. Tailscale must be on, on both devices.", 16f)
         val note = text(why, 16f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         fun use(link: String) {
             if (!fits(Uri.parse(link))) { note.text = "That isn’t a pairing code from your laptop."; return }

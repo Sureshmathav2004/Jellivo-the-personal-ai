@@ -152,6 +152,10 @@ class Memory:
                 return {"id": number, "name": name}
         return None
 
+    def ready(self) -> list[dict]:
+        """All the routines that need nothing more to run."""
+        return [{"id": i, "name": name} for i, name in self.db.execute("SELECT id, text FROM notes WHERE steps IS NOT NULL AND steps NOT LIKE '%{blank}%'")]
+
     def routines(self) -> list[dict]:
         """For Settings, oldest first."""
         rows = self.db.execute("SELECT id, text, steps FROM notes WHERE steps IS NOT NULL ORDER BY id").fetchall()

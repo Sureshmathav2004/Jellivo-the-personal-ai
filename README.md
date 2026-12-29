@@ -122,7 +122,8 @@ To cut off every connected AI, run `"Connect another AI.cmd" --off` in a termina
 | **What you copied earlier** | "paste the link I copied earlier", "what did I copy today?", "forget what I copied" |
 | **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this" |
 | **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished", "tell me when Claude is done" |
-| **Routines** | "watch me", do a job once, say "done", and Jellivo can repeat it |
+| **Routines** | "watch me", do a job once, say "done", and Jellivo can repeat it. Or: "when I say work time, open Outlook and put Chrome on the left" |
+| **What you always do next** | Choose your Chrome profile three times right after opening Chrome, for example, and Jellivo offers to do both from then on. It does nothing before you say "yes, always" |
 | **Drawing and games** | "draw this picture in Paint", "play the dino game", "solve this sudoku" |
 | **Taking it back** | "undo that", "that was wrong" |
 
@@ -140,9 +141,14 @@ More that is good to know:
 
 You see the laptop's screen on your iPhone or Android phone, tap on it to click, and talk to Jellivo from anywhere.
 
-1. Install Tailscale on the phone ([iPhone](https://apps.apple.com/app/tailscale/id1470499037), [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn)) and sign in.
-2. On the laptop, double-click **`Connect phone.cmd`** and sign in to the same account.
-3. In Jellivo's Settings, choose **Show pairing code**. It is a secret: whoever scans it can use your laptop.
+In Jellivo's Settings, click **Connect a phone**. It takes you through four steps, and goes on by itself when each is done:
+
+1. It installs [Tailscale](https://tailscale.com), a free program that connects only your own devices. Windows asks whether it may. On a Mac, you install it from the page that opens.
+2. Sign in to Tailscale in the page that opens, or make a free account there. A second page can ask you to turn on HTTPS.
+3. Install Tailscale on the phone too ([iPhone](https://apps.apple.com/app/tailscale/id1470499037), [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn)), and sign in to the same account.
+4. A code appears. It is a secret: whoever scans it can use your laptop.
+
+`Connect phone.cmd` does the first two steps without the window.
 
 Then, on an **iPhone**: scan the code with the camera. In Safari, tap **Share > Add to Home Screen** to open it like an app.
 

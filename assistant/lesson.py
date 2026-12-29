@@ -26,7 +26,9 @@ PRIVATE = re.compile(r"\b(?:pass(?:word|code|phrase)|pin|cvv|cvc|security code|c
 QUIET_KEYS = {"shift", "shift_l", "shift_r", "ctrl", "ctrl_l", "ctrl_r", "alt", "alt_l", "alt_r", "alt_gr", "cmd", "cmd_l", "cmd_r", "caps_lock", "num_lock"}
 HELD = {"ctrl": "ctrl", "alt": "alt", "cmd": "win"}
 RULES = """\
-Learning a job: if they say something like “remember this process” right after you did it for them, save those steps with \
+Learning a job: “when I say work time, open Outlook and put Chrome on the left” and “work time means …” give you a routine: save it at once with save_routine under exactly \
+the words that they will say (work time), do nothing of it now, and answer with one short sentence, such as “Say work time, and I do both.”. If a part of it can't be a step, save the rest and say \
+what is missing. “Add my calendar to work time” or “work time without the music” changes it: save all of its steps again. If they say something like “remember this process” right after you did it for them, save those steps with \
 save_routine. If they want to show you how they do it themselves, call watch_me, say that you are watching and that they should say \
 “done” at the end, and do nothing more until you get their steps."""
 TEACH = """[They have just shown you how they do a job, so that you can do it for them next time.{name} This is what they did, as the laptop saw it, \

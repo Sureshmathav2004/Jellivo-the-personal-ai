@@ -115,6 +115,7 @@ select + select { margin-top: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 #key-form { display: flex; gap: 8px; } #key-form input { flex: 1; }
 #qr:not(:empty) { margin-top: 14px; color: var(--dim); font-size: 15px; }
+#qr button { display: block; margin-top: 12px; color: #fff; }
 #qr svg { display: block; width: 240px; height: 240px; background: #fff; border-radius: 18px; margin-bottom: 10px; }
 #about .switch { margin-top: 14px; } #about section p:first-child { margin-top: 0; }
 .list li > span { min-width: 0; } .list span small { display: block; }
@@ -178,3 +179,8 @@ body.phone dialog { width: 100vw; margin: auto 0 0; border-width: 1px 0 0; borde
 #left progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .14); }
 #left progress::-webkit-progress-bar { background: none; } #left progress::-webkit-progress-value { background: var(--ice); border-radius: 3px; } #left progress.low::-webkit-progress-value { background: #ffb86b; }
 #job .limit { font-size: 15px; } #job.asks .limit { color: #ffcf99; }
+/* A phone without a connection */
+#talk .waiting { opacity: .6; }
+#talk .waiting::after { content: " (waiting for the connection)"; font-size: 13px; }
+.cut #view { opacity: .35; }
+.cut #pointer { display: none; }
