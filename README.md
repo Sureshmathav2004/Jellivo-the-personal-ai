@@ -107,7 +107,7 @@ To cut off every connected AI, run `"Connect another AI.cmd" --off` in a termina
 
 | | For example |
 |---|---|
-| **Everyday commands**, done at once without using your AI plan | "scroll down", "next tab", "open Spotify", "volume 40", "click Sign in", "show numbers", then "click 12" |
+| **Everyday commands**, done at once without using your AI plan | "scroll down", "next tab", "open Spotify", "volume 40", "click Sign in", "play the second video", "open Notepad and type hello", "show numbers", then "click 12" |
 | **Anything on the screen** | "fill in this form with my details", "sort this list by price" |
 | **WhatsApp** | "what's new in WhatsApp?", "tell Ben yes, that works". It shows you the message, and sends it when you say "send it" |
 | **Files** | "find my CV", "zip these", "rename it". Nothing is ever overwritten |
@@ -120,7 +120,10 @@ To cut off every connected AI, run `"Connect another AI.cmd" --off` in a termina
 | **Windows side by side** | "open Chrome on the left and Brave on the right", "switch them", "move Chrome to desktop 2" |
 | **The laptop** | "brightness 60", "dark mode on", "turn on Bluetooth", "take a screenshot", "set a timer for 10 minutes" |
 | **What you copied earlier** | "paste the link I copied earlier", "what did I copy today?", "forget what I copied" |
-| **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this" |
+| **Code** | "open my project", "run it", "ask the AI to fix this bug", "commit this", "go to line 40" in VS Code |
+| **Claude Code and Codex in VS Code** | "ask Claude in VS Code to write tests for the basket", "what did Codex say?", "is Claude done?". It writes into their panel and sends it, and never over something that you had half written there |
+| **Reading code** | "check the code against my requirements document", "write a documentation for this project in Word". This and "fix this bug" need Claude Code, also when Jellivo runs on another AI |
+| **Testing a website** | "test the website on localhost 3000 and write a report". It opens up to 12 pages without a window and finds broken links and pictures, errors, slow pages and what doesn't fit on a phone. It clicks and sends nothing |
 | **Reminders** | "remind me at 6 to call mum", "tell me when this download is finished", "tell me when Claude is done" |
 | **Routines** | "watch me", do a job once, say "done", and Jellivo can repeat it. Or: "when I say work time, open Outlook and put Chrome on the left" |
 | **What you always do next** | Choose your Chrome profile three times right after opening Chrome, for example, and Jellivo offers to do both from then on. It does nothing before you say "yes, always" |

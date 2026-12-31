@@ -71,7 +71,7 @@ class Memory:
         )
         self.place = "laptop"  # where you are talking now
         self.rang = ""  # the last reminder that rang
-        for table, column in (("notes", "steps"), ("talk", "place")):
+        for table, column in (("notes", "steps"), ("talk", "place"), ("talk", "how"), ("wrong", "how")):
             if column not in [c[1] for c in self.db.execute(f"PRAGMA table_info({table})")]:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         self.db.execute("DELETE FROM talk WHERE ts < ?", (time.time() - KEEP_CONVERSATION_DAYS * 86400,))
@@ -165,11 +165,11 @@ class Memory:
         self.db.execute("UPDATE notes SET steps = ? WHERE id = ? AND steps IS NOT NULL", (json.dumps(mode_steps(volume, opens)), number))
         self.db.commit()
 
-    def log(self, who: str, text: str) -> int:
-        """Write down what was said or done, and return its number."""
+    def log(self, who: str, text: str, how: str = "") -> int:
+        """Write down what was said or done, and return its number. how: what a step aimed at and what it hit, to repeat it when it was wrong."""
         if not text.strip():
             return 0
-        number = self.db.execute("INSERT INTO talk(ts, who, text, place) VALUES(?,?,?,?)", (time.time(), who, text.strip(), self.place)).lastrowid
+        number = self.db.execute("INSERT INTO talk(ts, who, text, place, how) VALUES(?,?,?,?,?)", (time.time(), who, text.strip(), self.place, how or None)).lastrowid
         self.db.commit()
         return number
 
@@ -263,8 +263,10 @@ class Memory:
             if meant:
                 self.meant(known[0], meant)
             return known[0]
-        number = self.db.execute("INSERT INTO wrong(ts, place, asked, did, answer, meant) VALUES(?,?,?,?,?,?)", (
-            found["ts"], found["place"], found["asked"], json.dumps(found["did"]), found["answer"], meant)).lastrowid
+        end = (self.db.execute(f"{STARTS} AND rowid > ? ORDER BY rowid", (found["id"],)).fetchone() or [1 << 62])[0]
+        how = [h for h, in self.db.execute("SELECT how FROM talk WHERE rowid >= ? AND rowid < ? AND how IS NOT NULL ORDER BY rowid", (found["id"], end))]
+        number = self.db.execute("INSERT INTO wrong(ts, place, asked, did, answer, meant, how) VALUES(?,?,?,?,?,?,?)", (
+            found["ts"], found["place"], found["asked"], json.dumps(found["did"]), found["answer"], meant, json.dumps(how))).lastrowid
         self.db.commit()
         return number
 
@@ -273,8 +275,8 @@ class Memory:
         self.db.commit()
 
     def wrongs(self) -> list[dict]:
-        rows = self.db.execute("SELECT id, ts, place, asked, did, answer, meant FROM wrong ORDER BY ts DESC")
-        return [dict(zip(("id", "ts", "place", "asked", "did", "answer", "meant"), (*r[:4], json.loads(r[4]), *r[5:]))) for r in rows]
+        rows = self.db.execute("SELECT id, ts, place, asked, did, answer, meant, how FROM wrong ORDER BY ts DESC")
+        return [dict(zip(("id", "ts", "place", "asked", "did", "answer", "meant", "how"), (*r[:4], json.loads(r[4]), *r[5:7], json.loads(r[7] or "[]")))) for r in rows]
 
     def forget_wrong(self, number: int | None = None) -> None:
         self.db.execute("DELETE FROM wrong" + (" WHERE id = ?" if number is not None else ""), (number,) if number is not None else ())

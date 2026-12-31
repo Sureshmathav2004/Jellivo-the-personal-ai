@@ -1,7 +1,7 @@
 import * as speech from './speech.js?15';
 import * as orb from './orb.js?15';
 import { lend, feed, stop as lendNoMore } from './lend.js?16';
-import * as log from './log.js?18';
+import * as log from './log.js?19';
 import * as player from './player.js?15';
 import * as about from './about.js?17';
 import * as own from './own.js?16';

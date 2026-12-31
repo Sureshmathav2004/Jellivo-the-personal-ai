@@ -12,7 +12,14 @@ _VERB = r"(?:open|close|ask|tell|switch to|go to|wait for|wait until|start|launc
 _OTHER_CLOUD = r"(?! ?(?:storage|drive|backup|service|server|comput\w*|photos?|files?|folder|sync|account|provider|based|formation)\b)"
 NAMES = [(re.compile(pattern, re.I), name) for pattern, name in (
     (r"\bc l a u d(?: e)?\b", "Claude"),
-    (r"\b(?:clot|clod|klaud|claud|clawed|clawd)\b(?!-)", "Claude"),
+    (r"(?<![\w-])(?:clot|clod|klaud|claud|clawed|clawd|clad|clada|clauda)\b(?!-| in\b)", "Claude"),
+    (r"^(\W*(?:(?:and|okay|ok|now|so|then|please|just|no|can you|could you)\W+)*)(?:kick|cook|clip|clique|klick|cleek|creek)(?= (?:on )?(?:the|this|that|on|it)\b)", r"\1click"),
+    (r"^(\W*(?:(?:and|okay|ok|now|so|then|please|just|no|yes|can you|could you)\W+)*)(?:pass|paws|pose)(?= (?:it|this|that|(?:the |this |that )?(?:video|song|music|movie|film))\W*$)", r"\1pause"),
+    (r"\b(?:loaf or|low for|loaf for|low par|low pow|low powered|slow power) (?:mode|more)\b(?! than)", "low power mode"),
+    (r"\b(the|this|my) slap\b", r"\1 laptop"),
+    (r"\b(?:flip|fool|fuel) ?screen\b", "full screen"),
+    (r"\b(not (?:the )?(?:cloud|claude)\W+(?:as|ask|but)(?: to)?) the (?:judge|charge)\b", r"\1 ChatGPT"),
+    (r"\b(ask)(?: the)? (?:tragic|tragedy|tragedies)\b(?=\W*$| (?:about|how|what|why|to|if|that)\b)", r"\1 ChatGPT"),
     (rf"(?<=\b)({_VERB}(?: the| my)?) cloud\b{_OTHER_CLOUD}", r"\1 Claude"),
     (r"^\W*(?:the )?cloud(?=(?:,? not .*)?\W*$)", "Claude"),
     (rf"^(\W*(?:(?:and|okay|ok|now|so|then|please|just|can you|could you)\W+)*)as (?:to )?(?:the )?(?:cloud|claude)\b{_OTHER_CLOUD}(?=\W+\w)", r"\1ask Claude"),
@@ -22,23 +29,23 @@ NAMES = [(re.compile(pattern, re.I), name) for pattern, name in (
     (r"\banthropi\w*[ -]?cloud\b", "Claude"),
     (r"\b(ask(?: the)?) (?:clock|clark|club)\b", r"\1 Claude"),
     (r"\bcloud(?= (?:app|code|chat|session|skill|task|(?:has |is |to |will )?(?:complete[sd]?|finish(?:es|ed)?|done|repl(?:y|ies|ied)|answer(?:s|ed)?|running))\b)", "Claude"),
-    (r"\b(?:charge|chart|chat|chad|change|charged|chargy) ?(?:gpt|gbt|gpd|gpta|apt|jpt|g p t|gp t)\b|\bcharg(?:bt|pt|ebt|ept)\b|\bchachi(?:bility|pt|bt)\b", "ChatGPT"),
+    (r"\b(?:charge|chart|chat|chad|change|charged|chargy|jack|jet) ?(?:gpt|gbt|bt|gpd|gpta|apt|jpt|g p t|gp t)\b|\bcharg(?:bt|pt|ebt|ept)\b|\bchachi(?:bility|pt|bt)\b", "ChatGPT"),
     (r"\b(ask|open)(?: to)? the charge\b(?! (?:of the|for)\b)", r"\1 ChatGPT"),
     (r"\b(?:git|get|kit) hub\b", "GitHub"),
     (r"\b(?:link ring|linkering|linked ring|link din)\b|\blinked in\b(?! (?:the|a|an|my|this|that|your)\b)", "LinkedIn"),
-    (r"\b(?:vs|v s|cs) (?:code|score|cord|court|card|core|coat)\b", "vs code"),
+    (r"\b(?:vs|v s|cs) (?:code|score|cord|court|card|core|coat)\b|\bv scores?\b|\bverses? (?:code|score)\b", "vs code"),
     (r"\b((?:click|play|open|press|choose|select|start)(?: on)?(?: the)? (?:first|second|third|fourth|fifth|next|last|previous)) (?:so for|so far|sofa|safa|sofar|sung)(?=\W*$)", r"\1 song"),
     (r"\bvisual studio (?:cord|court|card|score|coat)\b", "Visual Studio Code"),
 )]
 # Its own name is no word that a browser knows. These are nothing else, wherever they stand.
-_ITSELF = re.compile(r"\b(?:[jg]el+[yiea]+[ -]?(?:v[oa]|voe|voh|vow)|jel+[iey]f+o|[jg]il+[iy][ -]?vo|jol+[iy][ -]?vo)(?P<s>'s)?\b(?! ?-)", re.I)
+_ITSELF = re.compile(r"\b(?:[jg]el+[yiea]+[ -]?(?:v[oa]|voe|voh|vow|view|veo|vio)|jel+[iey]f+o|[jg]il+[iy][ -]?vo|jol+[iy][ -]?vo)(?P<s>'s)?\b(?! ?-)", re.I)
 # These could be something else, so they only count after "hey", or where you also say its name: in front of a request.
 _LIKE_IT = (r"(?:(?:jell?[yio]|gel+[iy]|jell-o|jolly|jilly|chelly|shelly|telly|deli|julie)[ -]?(?:votes?|vote|v|vol|volt|val|valve|bow|bo|boat|both|though|wo|woe|whoa|fo|foe|four|for|from|of|oh|o)"
-            r"|jell[yio]|gel+[iy]|jealous|gelato|galileo|jolivo|julivo)")
+            r"|jell[yio]|gel+[iy]|jealous|gelato|galileo|jolivo|julivo|julio|juleo)")
 _BEFORE = r"(?:innova|in nova|enova|inova|no va|nova's|novo|nover|noah|noa|nova(?! (?:scotia|launcher|scotian)))"  # it was called Nova, and you may go on saying that
 _YES_NO = r"(?:hey|hi|ok|okay|yes|no)"
-_CALLED = re.compile(rf"(\W*(?:hey|hi)\W+)(?:{_LIKE_IT}|{_BEFORE})\b(?! (?:is|was|has|and|said|will|bean|beans|baby|babies|fish)\b)|(\W*(?:{_YES_NO}\W+)?)(?:{_BEFORE}|jelly (?:vote|vol|volt|though|wo|woe|whoa|fo|bow))\b(?! (?:is|was|has|and|said|will)\b)", re.I)
-_CALLED_LAST = re.compile(rf"^((?:(?:yes|yeah|no|okay|ok|stop|done|cancel|allow|deny|wait|thanks|thank you|go on|send it)\W+)+)(?:{_BEFORE}|jelly(?: (?:vote|vol|volt|though|wo|woe|whoa|fo|bow|for|four))?|jello)(\W*)$", re.I)
+_CALLED = re.compile(rf"(\W*(?:hey|hi)\W+)(?:{_LIKE_IT}|{_BEFORE})\b(?! (?:is|was|has|and|said|will|bean|beans|baby|babies|fish)\b)|(\W*(?:{_YES_NO}\W+)?)(?:{_BEFORE}|jelly (?:vote|vol|volt|though|war|wo|woe|whoa|fo|bow))\b(?! (?:is|was|has|and|said|will)\b)", re.I)
+_CALLED_LAST = re.compile(rf"^((?:(?:yes|yeah|no|okay|ok|stop|done|cancel|allow|deny|wait|thanks|thank you|go on|send it|stop listening|don't listen)\W+)+)(?:{_BEFORE}|jelly(?: (?:vote|vol|volt|though|war|wo|woe|whoa|fo|bow|for|four))?|jello)(\W*)$", re.I)
 
 
 def put_right(text: str, name: str = "Jellivo") -> str:
@@ -116,6 +123,15 @@ def sound(word: str) -> str:
 
 def _short(name: str) -> str:
     return re.sub(r"^(?:microsoft|google|windows|mozilla) | (?:browser|desktop|app|launcher)$", "", " ".join(name.lower().split()))
+
+
+def unstutter(name: str) -> str:
+    """ "Brick brave" and "room chrome": a first try at the name came along as a word of its own."""
+    words = name.split()
+    if len(words) != 2:
+        return name
+    first, last = sound(words[0]), sound(words[1])
+    return words[1] if len(last) > 2 and len(first) > 1 and (first[:2] == last[:2] or last.endswith(first)) else name
 
 
 def by_sound(said: str, names: Iterable[str], nearly: bool = False) -> str | None:

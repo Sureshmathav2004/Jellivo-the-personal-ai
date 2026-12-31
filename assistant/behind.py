@@ -11,7 +11,7 @@ from .desktop import BROWSERS, Window
 
 QUIETLY = re.compile(r"\b(?:in|on) (?:the )?background\b|\bbehind my (?:window|work)|\bwithout (?:disturbing|interrupting|bothering) me\b|"
                      r"\bwhile i(?:['’]m| am)? (?:work|keep|carry|go on|write|writing|typing|working|busy)", re.I)
-APART = {"write_message", "read_messages", "send_off", "ask_claude_app", "join_meeting", "leave_meeting", "arrange_windows", "desktops", "pc"}  # these find their window themselves
+APART = {"write_message", "read_messages", "tell_coder", "send_off", "ask_claude_app", "join_meeting", "leave_meeting", "arrange_windows", "desktops", "pc"}  # these find their window themselves
 TAKES_MOUSE = {"copy_picture", "draw", "drag"}  # these can't be done behind your window
 
 

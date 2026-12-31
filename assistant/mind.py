@@ -18,7 +18,7 @@ from .limits import Limits
 from .brain import STOP, Brain
 from .desktop import plain
 from .eye import STILL, LiveEye
-from .instant import ASK_TOWN, SITES, Command, Instant, may_begin, same, tidy, understand
+from .instant import AHEAD, AHEAD_SECONDS, ASK_TOWN, SITES, SOON, Command, Instant, begun, may_begin, same, tidy, understand
 from .lesson import Lesson
 from .memory import QUICK
 from .pc import country
@@ -34,6 +34,7 @@ NOT_FOR_ME = "(not for me)"
 UNSPOKEN = (NOT_FOR_ME, "(done)")  # these answers are neither shown nor said
 # Claude Code asks for a list of sources after a web search. Nobody wants to hear it, and here it isn't even clickable.
 SOURCES = re.compile(r"(?:^|(?<=[.!?\n]))\s*[*_#]*(?:Sources?[*_]*:|S(?:o(?:u(?:r(?:c(?:es?)?)?)?)?)?$)")
+SOON_SECONDS = 0.25  # a plain command that you could still go on with waits this much longer
 PAUSE_MORE_SECONDS = 0.08  # Claude begins after a somewhat longer pause than a plain command
 STILL_TALKING = {"error": "not done, because I was still talking. Wait for the rest"}
 SAID_BEFORE_SECONDS = 0.7  # a "yes" sooner than this after a question was said before it
@@ -240,6 +241,8 @@ class ClaudeBrain(Brain):
         self.instant = Instant(self.tools, self.config["name"])
         self._early: tuple[str, float] | None = None  # a plain command that was begun before you had surely finished, and when
         self._so_far = ""  # what you have said until now
+        self._first = ""  # what you are saying, as it was heard last
+        self._going: asyncio.Task | None = None  # it is being done while you go on speaking
         self._soon: asyncio.TimerHandle | None = None  # when Claude begins, if you say nothing more
         self._guess: Guess | None = None  # what Claude has begun with, though you may go on talking
         self._now: Guess | None = None  # the same, but still there once that is settled
@@ -310,7 +313,27 @@ class ClaudeBrain(Brain):
             self._hold(self._held)
         if self._guess and self._so_far != plain(self._guess.text):
             self._drop()
+        self._go_ahead(text)
         self.glance(text)
+
+    def _go_ahead(self, text: str) -> None:
+        """You are still speaking, but the first part of it is clear, does no harm, and you are at the second one: "open Notepad and type ..."."""
+        whole = self.instant.name.sub("", text, count=1)
+        first, before = begun(whole), self._first
+        said, self._first = tidy(first), tidy(whole)
+        if not said or not f"{before} ".startswith(f"{said} ") or self.instant.ahead[0] and time.monotonic() - self.instant.ahead[1] < AHEAD_SECONDS:  # the browser has to hear it twice in the same way
+            return
+        if (self.working or self.doing or self.lesson or self.dictation or self._held or self.tools.pending or self.tools.waiting or self._as_text(text)
+                or time.monotonic() - self._asked_at < heed.QUESTION_SECONDS or not (command := self.instant.command(first)) or command.tool not in AHEAD or command.args.get("name") in SITES):
+            return
+        self.instant.ahead = said, time.monotonic()
+        self._going = asyncio.create_task(self._first_part(command, first))
+
+    async def _first_part(self, command: Command, first: str) -> None:
+        self.tools.heard()
+        done, _ = await self._at_once(command, first, early=True)
+        if not done:  # then it is taken up with all of it
+            self.instant.ahead = "", 0.0
 
     def glance(self, text: str) -> None:
         """Read the screen while somebody still talks. That stays on the laptop until a request of yours goes to Claude."""
@@ -335,6 +358,17 @@ class ClaudeBrain(Brain):
             self.tools.heard()
             self._early = text, time.monotonic()
             self._answering = asyncio.create_task(self._answer([], (command, text)))
+        elif (command.tool in SOON or command.parts and all(part.tool in SOON for part, _ in command.parts)) and not self.working and not words.unfinished(text):
+            self._soon = asyncio.get_running_loop().call_later(SOON_SECONDS, self._begin_plainly, command, text)
+
+    def _begin_plainly(self, command: Command, text: str) -> None:
+        """You have most likely finished, and this one does no harm if you haven't. The browser takes another second to be sure."""
+        if self._so_far != plain(text) or self.tools.pending or self.tools.waiting or self.working or self.doing or time.monotonic() - self._asked_at < heed.QUESTION_SECONDS:
+            return
+        self.wake()
+        self.tools.heard()
+        self._early = text, time.monotonic()
+        self._answering = asyncio.create_task(self._answer([], (command, text)))
 
     def _paced(self, what: str) -> None:
         """How long each part took, counted from the pause in which you had most likely finished. Only numbers, for the log."""
@@ -786,6 +820,8 @@ class ClaudeBrain(Brain):
 
     async def _answer(self, texts: list[str], early: tuple[Command, str] | None = None, guess: Guess | None = None, told: bool = False) -> None:
         """told: this is a big job, and you have told all of it."""
+        if self._going and not self._going.done():  # its first part is being done already
+            await asyncio.wait({self._going})
         self._now = guess
         self._measure(" ".join(texts), told)
         self.tools.begin_job(" ".join([*texts, early[1] if early else ""]))
@@ -907,6 +943,8 @@ class ClaudeBrain(Brain):
                 self._job_rests()
         finally:
             await self.tools.end_job()
+            if not (guess and guess.wrong):  # that sentence is over
+                self.instant.ahead = "", 0.0
             self._piece, self._read_out, self._said_enough, self.last_heard = "", 0, False, time.monotonic()
             if self._ahead:
                 self._ahead[1].cancel()

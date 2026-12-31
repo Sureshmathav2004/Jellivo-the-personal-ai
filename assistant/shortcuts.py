@@ -14,7 +14,10 @@ SITES = {
     "google": "https://www.google.com/search?q={}", "youtube": "https://www.youtube.com/results?search_query={}", "wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
     "amazon": "https://www.amazon.{amazon}/s?k={}", "ebay": "https://www.ebay.{ebay}/sch/i.html?_nkw={}", "google maps": "https://www.google.com/maps/search/?api=1&query={}",
     "maps": "https://www.google.com/maps/search/?api=1&query={}", "google images": "https://www.google.com/search?udm=2&q={}", "reddit": "https://www.reddit.com/search/?q={}",
-    "github": "https://github.com/search?q={}", "gmail": "https://mail.google.com/mail/#search/{}", "google drive": "https://drive.google.com/drive/search?q={}", "netflix": "https://www.netflix.com/search?q={}"}
+    "github": "https://github.com/search?q={}", "gmail": "https://mail.google.com/mail/#search/{}", "google drive": "https://drive.google.com/drive/search?q={}", "netflix": "https://www.netflix.com/search?q={}",
+    "linkedin": "https://www.linkedin.com/search/results/all/?keywords={}", "linkedin jobs": "https://www.linkedin.com/jobs/search/?keywords={}", "indeed": "https://{indeed}.indeed.com/jobs?q={}"}
+JOBS = re.compile(r"(?:(?:search|look) for|find|show|get|search)(?: me| for)? (?:an? |some |the )?(?P<words>.+? (?:jobs?|internships?|roles?|vacanc(?:y|ies))(?: for \w+)?)(?: (?:in|near|around) (?P<place>.+?))? (?:on|in) (?P<site>linkedin|indeed)|"
+                  r"(?:search|look)(?: on| in)? (?P<site2>linkedin|indeed) for (?:an? |some )?(?P<words2>.+? (?:jobs?|internships?|roles?|vacanc(?:y|ies))(?: for \w+)?)(?: (?:in|near|around) (?P<place2>.+))?")
 _site = "|".join(sorted(map(re.escape, SITES), key=len, reverse=True))
 MORE = re.compile(r"\b(?:then|and (?:then|open|click|play|show|tell|draw|find|download|save|send|write|put|copy|read|close|buy|order|add|compare|make|give|take|sum))\b")  # more than one thing
 _THIS = {"it", "this", "that", "them", "one", "something", "him", "her"}
@@ -43,7 +46,7 @@ def country() -> str:
 
 def on(site: str, words: str) -> str:
     there = SITES[site]
-    return there.replace("{amazon}", SHOPS.get(where := country(), "com")).replace("{ebay}", EBAY.get(where, "com")).format((quote if "#" in there else quote_plus)(words))
+    return there.replace("{amazon}", SHOPS.get(where := country(), "com")).replace("{ebay}", EBAY.get(where, "com")).replace("{indeed}", {"GB": "uk", "US": "www"}.get(where, where.lower() if len(where or "") == 2 else "www")).format((quote if "#" in there else quote_plus)(words))
 
 
 def fresh(said: str) -> str | None:
@@ -63,6 +66,10 @@ def address(said: str) -> str | None:
                 return on("maps", found["to"])
             start = found["start"] if "start" in found.re.groupindex else None
             return f"https://www.google.com/maps/dir/?api=1&destination={quote_plus(found['to'])}" + (f"&origin={quote_plus(start)}" if start and start != "here" else "")
+    if (found := JOBS.fullmatch(said)) and OWN.search(found["words"] or found["words2"]) is None:
+        site, place = found["site"] or found["site2"], found["place"] or found["place2"]
+        words = re.sub(r" (?:jobs?|vacanc(?:y|ies))(?: for (\w+))?$", lambda m: f" {m[1]}" if m[1] else "", found["words"] or found["words2"])
+        return on("linkedin jobs" if site == "linkedin" else site, words) + (f"&{'location' if site == 'linkedin' else 'l'}={quote_plus(place)}" if place else "")
     for pattern in SEARCH:
         if (found := pattern.fullmatch(said)) and found["words"] not in _THIS:
             return None if found["site"] in ("gmail", "google drive", "github") and OWN.search(found["words"]) else on(found["site"], found["words"])
@@ -70,7 +77,7 @@ def address(said: str) -> str | None:
 
 
 # "Search for jazz" on YouTube is meant there. The end of the title says where they are.
-HERE = {"youtube": r"(?:^|- |\) )YouTube(?= [-–—] |$)", "amazon": r"\bAmazon\.", "ebay": r"\beBay\b", "wikipedia": r"- Wikipedia\b", "reddit": r"\bReddit\b", "google maps": r"(?:^|- )Google Maps\b", "netflix": r"\bNetflix\b", "gmail": r"- Gmail\b", "google drive": r"- Google Drive\b"}
+HERE = {"youtube": r"(?:^|- |\) )YouTube(?= [-–—] |$)", "amazon": r"\bAmazon\.", "ebay": r"\beBay\b", "wikipedia": r"- Wikipedia\b", "reddit": r"\bReddit\b", "google maps": r"(?:^|- )Google Maps\b", "netflix": r"\bNetflix\b", "gmail": r"- Gmail\b", "google drive": r"- Google Drive\b", "linkedin": r"\bLinkedIn\b", "indeed": r"\bIndeed\b"}
 
 
 def search_from(title: str, words: str) -> str:

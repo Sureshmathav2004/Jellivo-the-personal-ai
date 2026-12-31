@@ -24,7 +24,7 @@ from assistant import copied, desks, desktop, files, meetings, notice, pad, pc, 
 from assistant.mac import hands, parts, start  # noqa: E402
 
 PAGE = """<title>A page</title><h1>Fruit</h1><input aria-label="Your name"><input type=checkbox id=c onchange="document.title='A page '+(this.checked?'on':'off')"><label for=c>I agree</label><input type=password aria-label="Secret">
-<button onclick="document.title='Pressed'">Press me</button><a href="#there">A link</a><div style="height:3000px"></div><button onclick="document.title='Far away'">Far down</button>"""
+<button onclick="document.title='Pressed'">Press me</button><a href="#there">A link</a><h3><a href="#video">Paris at night 4 minutes</a></h3><div style="height:3000px"></div><button onclick="document.title='Far away'">Far down</button>"""
 checks, failed, worked = [], [], []
 
 
@@ -137,6 +137,10 @@ def uses_a_web_page(d):
         assert d.address().endswith("page.html"), d.address()
         field = named(d, "Your name")
         d.click(*field.center, target=field)
+        assert until(lambda: d.has_cursor(named(d, "Your name"))), d.focused()
+        left, top, right, _ = d._box(d.window().handle)
+        assert d.closes_window(left + 14, top + 14) and not d.closes_window(right - 14, top + 14)
+        assert named(d, "Paris at night 4 minutes").kind == "Hyperlink", [(e.kind, e.name) for e in d.elements.values()]
         name = "Héllo wörld, Zoë Ñandú 😀"  # here, because TextEdit corrects the spelling of what is typed
         d.type(name)
         assert until(lambda: d.value_of(named(d, "Your name")) == name), d.focused()

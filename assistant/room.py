@@ -15,6 +15,7 @@ from .desktop import BROWSERS, TERMINALS, Desktop, plain
 SMALL_MB, WORTH_MB = 30, 150  # below that an app isn't worth closing, with a window and without
 CLOSING_SECONDS = 8  # how long an app may take to go
 AGAIN_SECONDS = 2  # after so long without a question, an app that should close without saving is told once more
+GOES_ON_SECONDS = 1.5  # an app without a window that is still there after this goes on in the background, such as Chrome
 ASKS_SECONDS = 0.4  # how often to look whether it asks to save
 NAMES = {"chrome.exe": "Chrome", "msedge.exe": "Edge", "firefox.exe": "Firefox", "code.exe": "VS Code", "devenv.exe": "Visual Studio", "claude.exe": "Claude",
          "whatsapp.exe": "WhatsApp", "whatsapp.root.exe": "WhatsApp", "winword.exe": "Word", "excel.exe": "Excel", "powerpnt.exe": "PowerPoint",
@@ -209,9 +210,14 @@ def close(desktop: Desktop, app: App, discard: bool = False) -> str:
     showing = lambda: [h for h, _ in app.windows if user32.IsWindow(ctypes.c_void_p(h)) and user32.IsWindowVisible(ctypes.c_void_p(h))]
     began = time.monotonic()
     end, look = began + CLOSING_SECONDS, began + ASKS_SECONDS
+    unseen = 0.0  # since when none of its windows shows
     while time.monotonic() < end:
-        if not showing() and not any(number in app.ids and p.mb > 5 for number, p in processes().items()):
-            return "closed"
+        if not showing():
+            if not any(number in app.ids and p.mb > 5 for number, p in processes().items()):
+                return "closed"
+            unseen = unseen or time.monotonic()
+            if time.monotonic() - unseen > GOES_ON_SECONDS:
+                return "background"
         if time.monotonic() > look and (left := showing()):
             for handle in left:
                 if question(handle):

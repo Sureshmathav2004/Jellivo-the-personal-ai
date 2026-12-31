@@ -100,7 +100,7 @@ export function history(m) {
   for (const b of document.querySelectorAll('#log .wipe')) b.hidden = !(b.dataset.wipe === 'forget_wrong' ? m.wrong : m.entries).length;
 }
 async function copy() {
-  const text = mistakes.map((e) => [`${new Date(e.ts * 1000).toLocaleString()} (${e.place})`, `I said: ${e.asked}`, `It did: ${e.did.join('; ') || 'nothing'}`, e.answer && `It said: ${e.answer}`, e.meant && `I meant: ${e.meant}`].filter(Boolean).join('\n')).join('\n\n');
+  const text = mistakes.map((e) => [`${new Date(e.ts * 1000).toLocaleString()} (${e.place})`, `I said: ${e.asked}`, `It did: ${e.did.join('; ') || 'nothing'}`, ...(e.how || []).map((how) => `Step: ${how}`), e.answer && `It said: ${e.answer}`, e.meant && `I meant: ${e.meant}`].filter(Boolean).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(`Jellivo's fix list\n\n${text}`); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'It couldn’t be copied'; }
   setTimeout(() => { $('copy').textContent = 'Copy the list'; }, 3000);
 }

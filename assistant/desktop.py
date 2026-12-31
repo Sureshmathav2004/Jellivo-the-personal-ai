@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import math
 import re
 import subprocess
 import sys
@@ -37,6 +38,7 @@ TERMINALS = {"windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "co
 # What apps are made with, as Windows names it, where a press through Windows does the same as a click and never blocks the app:
 # Chrome and apps built on it, Firefox, and the two kinds that Microsoft makes now. All others get a click with the real mouse.
 SAFE_TO_PRESS = {"Chrome", "Gecko", "WPF", "XAML"}
+NOT_DONE = -2147467259  # what Chrome and its relatives answer when a button didn't take the press, such as an extension's in Brave. So nothing has happened, and the mouse can do it
 DONT_SAVE = re.compile(r"\W*(?:do&?n['’]?&?t sav&?e|do not save|discard(?: changes| all)?|close without saving)\W*", re.I)  # on a button of a window that is about to close
 # So much of the screen changes all the time while a video plays. What turns while a page loads is much smaller.
 PIECES, FILM, FILM_SECONDS, KNOWN_FILM_SECONDS = 600, 0.04, 0.7, 0.25
@@ -135,6 +137,11 @@ class Window:
     process: str
 
 
+def turned(part: float) -> float:
+    """How far a page has scrolled after this part of the time: off at once, and gently to a stop."""
+    return 1 - (1 - min(max(part, 0.0), 1.0)) ** 3
+
+
 class Desktop(Backstage):
     def __init__(self):
         from pynput import keyboard, mouse
@@ -156,6 +163,7 @@ class Desktop(Backstage):
         self._last_number = 0
         self._woken: set[int] = set()  # browser windows that had their time to list the page
         self._in_parts = {"WinUIDesktopWin32WindowClass"}  # kinds of windows whose page has to be read by itself
+        self._noticed: set[int] = set()  # Windows' own notifications that show now
         self._greyed: set[str] = set()  # names of controls that are there but can't be used now
         self._words: tuple = (None, [])  # the last picture that was read, and what it said
         self._programs: dict[tuple[int, int], str] = {}  # by window and process
@@ -437,6 +445,7 @@ class Desktop(Backstage):
         # Three or four of a window's controls are always there: minimise, maximise, close.
         if words or (len(page) < 5 if web else len(found) < 8):
             found += self._read_words(window.handle, found)
+        found = self._read_notices() + found
         # Numbers aren't used again soon, so a number from an old list can't mean another control in the new one.
         if self._last_number > 9000:
             self._last_number = 0
@@ -608,6 +617,36 @@ class Desktop(Backstage):
                 print("controls:", error)
         return page, frame
 
+    def _read_notices(self) -> list[Element]:
+        self._noticed, found = set(), []
+        try:
+            self._noticed = set() if self.at_work else set(self._notices())
+        except Exception as error:
+            print("notifications:", type(error).__name__)
+        for handle in self._noticed:
+            try:
+                self._read_window(handle, found, found, [])
+            except Exception as error:
+                print("notification:", error)
+        return [e for e in found if e.name][:12]
+
+    def _notices(self) -> list[int]:
+        """Windows' own notifications: they lie over everything, and "dismiss" means theirs."""
+        from ctypes import wintypes
+
+        user32, found = ctypes.windll.user32, []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _):
+            cloaked = wintypes.DWORD()
+            if user32.IsWindowVisible(hwnd) and self._class(hwnd) == "Windows.UI.Core.CoreWindow" and not ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    hwnd, 14, ctypes.byref(cloaked), 4) and not cloaked.value and self._program(hwnd) == "shellexperiencehost.exe":
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(visit, 0)
+        return found
+
     def _read_window(self, handle: int, page: list[Element], frame: list[Element], menus: list, limit: int = 500) -> None:
         from ctypes import wintypes
 
@@ -619,9 +658,9 @@ class Desktop(Backstage):
         if root.CachedControlType == U.UIA_MenuControlTypeId:
             menus.append((handle, (edge.left, edge.top, edge.right, edge.bottom)))
         text_kinds = {"Text", "Image", "Custom", "Group"}
-        stack = [(item, False, "") for item in (*reversed(more), root)]
+        stack = [(item, False, "", None) for item in (*reversed(more), root)]  # and the heading that it is in
         while stack and len(page) + len(frame) < limit:
-            item, in_page, parent = stack.pop()
+            item, in_page, parent, heading = stack.pop()
             kind = kinds.get(item.CachedControlType, "")
             name = " ".join((item.CachedName or "").split())
             r = item.CachedBoundingRectangle
@@ -640,16 +679,22 @@ class Desktop(Backstage):
             if kind and seen and name and not item.CachedIsEnabled:
                 self._greyed.add(plain(name))
             if kind in text_kinds:  # only headings, and named custom widgets that aren't mere text
-                heading = "heading" in (item.CachedLocalizedControlType or "").lower()
-                kind = "Heading" if heading else kind
-                wanted = wanted and name and (heading or kind == "Custom")
-            if wanted and (name or kind in ("Edit", "ComboBox", "Button")) and name != parent:
-                (page if in_page else frame).append(Element(0, kind, name, box, item, owner))
-                parent = name or parent
+                kind = "Heading" if "heading" in (item.CachedLocalizedControlType or "").lower() else kind
+                wanted = wanted and name and kind in ("Heading", "Custom")
+            if wanted and heading and kind in ("Hyperlink", "Button") and self._is_its_link(heading, name):
+                heading.kind, heading.box, heading.ref, heading = kind, box, item, None  # a title that can be clicked, such as a video's: the link is what counts
+            elif wanted and (name or kind in ("Edit", "ComboBox", "Button")) and name != parent:
+                (page if in_page else frame).append(made := Element(0, kind, name, box, item, owner))
+                parent, heading = name or parent, made if kind == "Heading" else heading
             children = item.GetCachedChildren()
             if children:
                 below = in_page or item.CachedControlType == U.UIA_DocumentControlTypeId
-                stack += [(children.GetElement(i), below, parent) for i in range(children.Length - 1, -1, -1)]
+                stack += [(children.GetElement(i), below, parent, heading) for i in range(children.Length - 1, -1, -1)]
+
+    @staticmethod
+    def _is_its_link(heading: Element, name: str) -> bool:
+        ours, its = plain(heading.name), plain(name)
+        return heading.kind == "Heading" and (not its or its in ours or ours in its)
 
     def tree(self, window: int = 0) -> Node:
         """All that a window tells, the front one if you don't say which, with what is inside what."""
@@ -680,17 +725,19 @@ class Desktop(Backstage):
         everything = [e for e in controls if e.kind != "Heading"] or controls
         if near:
             (x, y) = near.center
-            same = [e for e in everything if (e.kind, e.name) == (near.kind, near.name)]
+            same = [e for e in controls if (e.kind, e.name) == (near.kind, near.name)]
             if near.kind == "Words":  # a letter may be read differently once the pointer is on it
                 same = [e for e in words if plain(e.name) == plain(near.name)] or [
                     e for e in words if e.box[0] <= x < e.box[2] and e.box[1] <= y < e.box[3]
                     and SequenceMatcher(None, plain(e.name), plain(near.name)).ratio() > 0.7]
             return min(same, key=lambda e: abs(e.center[0] - x) + abs(e.center[1] - y), default=None)
-        exact = [e for e in everything if e.name.lower() == want] or [e for e in words if plain(want) and plain(e.name) == plain(want)]
+        exact = [e for e in everything if e.name.lower() == want] or [e for e in controls if e.name.lower() == want] or [e for e in words if plain(want) and plain(e.name) == plain(want)]
         if len(exact) > 1:  # a link around its own words, or a row around its button's name: one place, so it's the same
             small = min(exact, key=lambda e: (e.box[2] - e.box[0]) * (e.box[3] - e.box[1]))
             if all(e.box[0] <= small.box[0] and e.box[1] <= small.box[1] and e.box[2] >= small.box[2] and e.box[3] >= small.box[3] for e in exact):
                 exact = [small]
+        if len(exact) > 1 and self._noticed:  # "Close" means the app's, unless only the notification has one
+            exact = [e for e in exact if e.window not in self._noticed] or exact
         if to_type:
             exact = fields if len(fields := [e for e in exact if e.kind in ("Edit", "ComboBox")]) == 1 else exact
         if len(exact) > 1 and len({e.box for e in exact}) > 1:
@@ -810,6 +857,14 @@ class Desktop(Backstage):
             return False
         except Exception:
             return False
+
+    def closes_window(self, x: int, y: int) -> bool:
+        """Is that the X in the corner of the window in front? A tab has one too, further to the left."""
+        if not WINDOWS:
+            return False
+        window = self.window().handle
+        (_, top, right, _), scale = self._box(window), ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(window)) / 96
+        return right - 60 * scale <= x and y <= top + 45 * scale
 
     def name_at(self, x: int, y: int) -> str:
         """What is written there, or else what the app calls it."""
@@ -1083,11 +1138,12 @@ class Desktop(Backstage):
         return hit[1]
 
     def open_window(self, title: str) -> tuple[int, str]:
-        hit = next(((h, t) for h, t in self.windows() if title.lower() in t.lower()), None)
+        fits = lambda there: next(((h, t) for h, t in there if title.lower() in t.lower()), None) or next(((h, t) for h, t in there if plain(title) and plain(title) in plain(t)), None)
+        hit = fits(self.windows())
         if not hit:
             from .desks import elsewhere
 
-            hit = next(((h, t) for h, t in elsewhere(self) if title.lower() in t.lower()), None)  # Windows goes to its desktop by itself
+            hit = fits(elsewhere(self))  # Windows goes to its desktop by itself
         if not hit:
             raise LookupError(f"no open window called {title!r}. Open: " + "; ".join(t for _, t in self.windows()[:12]))
         return hit
@@ -1156,17 +1212,20 @@ class Desktop(Backstage):
         raise RuntimeError(f"Windows kept {title!r} in the background. Click it on the taskbar")
 
     # ---- hands ------------------------------------------------------------
-    def move(self, x: int, y: int, seconds: float = 0.18) -> None:
-        """Glide, so a person watching can follow what is about to be clicked."""
+    def move(self, x: int, y: int, seconds: float | None = None) -> None:
+        """Glide, so a person watching can follow what is about to be clicked. Without seconds, a longer way takes longer."""
+        from .overlay import eased, travel
+
         x0, y0 = self.mouse.position
-        steps = max(1, int(seconds / 0.012))
-        for i in range(1, steps + 1):
-            t = i / steps
-            ease = t * t * (3 - 2 * t)
+        seconds = travel(x0, y0, x, y) if seconds is None else seconds
+        began, t = time.monotonic(), 0.0 if seconds else 1.0
+        while True:
             self.last_action = self.last_pointer = time.monotonic()
-            self.mouse.position = (round(x0 + (x - x0) * ease), round(y0 + (y - y0) * ease))
-            if steps > 1:
-                time.sleep(0.012)
+            self.mouse.position = (round(x0 + (x - x0) * eased(t)), round(y0 + (y - y0) * eased(t)))
+            if t >= 1:
+                return
+            time.sleep(0.008)
+            t = min(1.0, (time.monotonic() - began) / seconds)  # by the clock, so it takes no longer when the laptop is busy
 
     @property
     def overlay(self):
@@ -1200,7 +1259,7 @@ class Desktop(Backstage):
         """Press a control through Windows itself, so that your mouse stays where it is. False if this one needs the mouse."""
         if not self.own_pointer or not target.ref:
             return False
-        if self._covered(target, x, y):
+        if self._covered(target, x, y) and not self._only_beside(target, x, y):
             raise RuntimeError(f"{self.cover} covers {target.name!r}, so it was not clicked. Look at the screen again")
         if target.kind == "Edit":
             return self.enter_field(target, x, y)
@@ -1242,9 +1301,30 @@ class Desktop(Backstage):
         worker.join(1.5)
         if trouble:
             print("press:", trouble[0])
+            if made_with == "Chrome" and getattr(trouble[0], "hresult", 0) == NOT_DONE:
+                return False
             raise TimeoutError()  # it may have worked all the same
         self.pressed += 1
         return True
+
+    def _only_beside(self, target: Element, x: int, y: int) -> bool:
+        """Is what covers it only something of another program, such as the bar of the Snipping Tool? A window of the app itself, which wants an answer first, is not."""
+        pid = lambda window: self._owner(window)
+        there = self._window_at(x, y)
+        return bool(there) and pid(there) != pid(target.window) and bool(ctypes.windll.user32.IsWindowEnabled(ctypes.c_void_p(target.window)))
+
+    @staticmethod
+    def _owner(window: int) -> int:
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(pid))
+        return pid.value
+
+    def has_cursor(self, element: Element) -> bool:
+        """Is the keyboard's cursor in this field? A click on it changes so little on the screen that it can look like nothing."""
+        try:
+            return bool(element.ref and element.ref.CurrentHasKeyboardFocus)
+        except Exception:
+            return False
 
     def enter_field(self, target: Element, x: int, y: int) -> bool:
         """Put the cursor in a field without the mouse. False if it didn't go there."""
@@ -1273,7 +1353,7 @@ class Desktop(Backstage):
         self._make_way()
         if self.creature:
             self.creature.act("working", target.box if target else (x - 14, y - 14, x + 14, y + 14))
-        self.move(x, y, 0.18 if glide else 0)
+        self.move(x, y, None if glide else 0)
         time.sleep(0.03)  # let the app notice the pointer first: hover menus and buttons need it
         if target:  # apps report moved controls late, so aim again now that the pointer is there
             for _ in range(5):
@@ -1336,8 +1416,16 @@ class Desktop(Backstage):
         if self.at_work:
             return self.scroll_behind(self.at_work, dx, dy, *(self._over or ()))
         self._make_way()
-        self.last_action = self.last_pointer = time.monotonic()
-        self.mouse.scroll(dx, dy)
+        fine = WINDOWS and self._over is None and self.in_front().process in BROWSERS  # others can lose turns that are smaller than a whole notch
+        pieces, whole = 8 if fine else 1, max(abs(dx), abs(dy))
+        began, done, seconds = time.monotonic(), 0, min(0.45, 0.15 + 0.03 * whole)
+        while done < whole * pieces:  # it glides there, so that you can follow it with your eyes
+            far = max(done + 1, round(whole * pieces * turned((time.monotonic() - began) / seconds)))
+            turn = (far - done) / pieces
+            self.last_action = self.last_pointer = time.monotonic()
+            self.mouse.scroll(*(0 if not d else int(math.copysign(turn, d)) if turn.is_integer() else math.copysign(turn + 0.001, d) for d in (dx, dy)))
+            if (done := far) < whole * pieces:
+                time.sleep(0.012)
 
     def type(self, text: str, still_ok=lambda: True) -> None:
         if self.at_work:

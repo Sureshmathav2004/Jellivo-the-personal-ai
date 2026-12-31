@@ -286,6 +286,17 @@ class MacDesktop(Desktop):
         if not ax.put(one, "AXManualAccessibility", True):
             ax.put(one, "AXEnhancedUserInterface", True)
 
+    def _notices(self) -> list[int]:
+        return []  # shortcut: the Mac's notifications aren't in the list, until somebody needs to close one by voice
+
+    def closes_window(self, x: int, y: int) -> bool:
+        """The red button is at the top left here."""
+        left, top, _, _ = self._box(self.window().handle)
+        return left <= x <= left + 30 and top <= y <= top + 40
+
+    def has_cursor(self, element: Element) -> bool:
+        return element.ref is not None and bool(ax.get(element.ref, "AXFocused"))
+
     def read_controls(self, words: bool = False) -> list[Element]:
         window = self.window()
         if window.handle and window.handle not in self._woken and self._is_browser(window.handle):
@@ -308,9 +319,9 @@ class MacDesktop(Desktop):
                     frame.append(Element(0, "MenuItem", item.name, item.box, item.item, handle))
 
     def _gather(self, root, handle: int, edge: tuple[int, int, int, int], page: list[Element], frame: list[Element], limit: int) -> None:
-        end, stack = time.monotonic() + READ_SECONDS, [(root, False, "")]
+        end, stack = time.monotonic() + READ_SECONDS, [(root, False, "", None)]  # and the heading that it is in
         while stack and len(page) + len(frame) < limit and time.monotonic() < end:
-            item, in_page, parent = stack.pop()
+            item, in_page, parent, heading = stack.pop()
             seen = ax.Seen(item)
             r, kind = seen.box, seen.kind
             box = max(r[0], edge[0]), max(r[1], edge[1]), min(r[2], edge[2]), min(r[3], edge[3])
@@ -323,11 +334,13 @@ class MacDesktop(Desktop):
             if kind and shows and name and not seen.enabled:
                 self._greyed.add(plain(name))
             wanted = kind and shows and seen.enabled and kind not in ("Document", "Text", "Image", "Group") and (kind != "DataItem" or ax.can(item, "AXPress"))
-            if wanted and (name or kind in ("Edit", "ComboBox", "Button")) and name != parent:
-                (page if in_page else frame).append(Element(0, kind, name, box, item, handle))
-                parent = name or parent
+            if wanted and heading and kind in ("Hyperlink", "Button") and self._is_its_link(heading, name):
+                heading.kind, heading.box, heading.ref, heading = kind, box, item, None  # a title that can be clicked, as on Windows
+            elif wanted and (name or kind in ("Edit", "ComboBox", "Button")) and name != parent:
+                (page if in_page else frame).append(made := Element(0, kind, name, box, item, handle))
+                parent, heading = name or parent, made if kind == "Heading" else heading
             below = in_page or kind == "Document"
-            stack += [(child, below, parent) for child in reversed(seen.children)]
+            stack += [(child, below, parent, heading) for child in reversed(seen.children)]
 
     def _read_words(self, front: int, known: list[Element]) -> list[Element]:
         """The words in the front window and its pop-ups, except those on controls that are listed already."""
@@ -587,6 +600,9 @@ class MacDesktop(Desktop):
     _send_text = _practice_type
 
     def press(self, combo: str) -> None:
+        if combo in ("ctrl+g", "ctrl+`", "ctrl+shift+`") and self.in_front().process in {"code.exe", "cursor.exe"}:  # VS Code has the same ones on a Mac
+            self.last_action = self.last_keys = time.monotonic()
+            return hands.tap(combo.split("+"))
         names = [getattr(k, "name", None) or k.char for k in self.parse_keys(combo)]
         self.last_action = self.last_keys = time.monotonic()
         hands.tap(hands.translated([n.partition("_")[0] if n.startswith(("cmd", "ctrl", "alt", "shift")) else n for n in names], self.in_terminal()))

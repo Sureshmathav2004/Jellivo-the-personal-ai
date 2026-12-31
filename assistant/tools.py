@@ -22,6 +22,7 @@ from .config import DEFAULTS
 from .desktop import BROWSERS, WINDOWS, Desktop, Element, Window, browser_called, plain
 from .document import Writing
 from .drawing import Drawing
+from .coderchat import Prompting
 from .coders import Coders, one_sentence
 from .copied import Copies, ago, put
 from .files import Filing, name_for
@@ -36,6 +37,7 @@ from .messages import FIRST_YES, WAITS_SECONDS, Messaging
 from .projects import Coding
 from .research import Researching
 from .sheet import COLOURS, Sheets
+from .sitecheck import Testing
 from .undo import SCROLLS, SOUNDS, Done, Undoing, how_to_unpress, rub_out
 from .watch import HOW, Watcher, sentence
 from .ways import CHOOSES, Trail, Ways, app, place
@@ -50,6 +52,10 @@ RISKY = re.compile(
     r"sign out|log out|shut down|restart|unsubscribe|empty recycle bin|share|invite|run)\b",
     re.I,
 )
+AIMED = {"click", "press_keys", "scroll", "drag", "type_text", "switch_window", "open_app", "arrange_windows", "close_apps", "full_screen"}  # steps whose aim is kept for the fix list
+PRESSED = {"Button", "Hyperlink", "Edit", "ComboBox", "ListItem", "TabItem", "MenuItem", "CheckBox", "RadioButton", "TreeItem", "SplitButton"}
+EMPTY_WORDS = set("a an and the this that it its of in on at to for from with into my your their is click press tap open select choose show go use button link icon field box bar menu tab item page control chat".split())  # they say nothing about which one
+THE_BROWSER = re.compile(r"\b(browser|brave|chrome|edge|firefox|opera|window|app|everything|all)\b", re.I)
 OPENS = {"Edit", "ComboBox", "ListItem", "DataItem", "TreeItem", "TabItem", "Document"}  # a click on one of these does nothing for good by itself
 RISKY_KEYS = [{"ctrl", "enter"}, {"shift", "delete"}, {"cmd", "r"}, {"cmd", "x"}]
 SECRET = re.compile(r"\b(password|passcode|pin|cvv|cvc|security code|card number)\b", re.I)
@@ -64,12 +70,12 @@ OPENING_SECONDS, STEP_SECONDS = 15, 2  # how long a new window counts as the one
 FROZEN_SECONDS = 6  # how long an app that doesn't answer gets to come back
 SLOW_SECONDS = 0.7  # when reading the controls takes longer than this, the screen can have changed meanwhile
 HANDS_FREE = {"sound", "laptop_status", "remember", "forget", "recall", "save_routine", "remind", "reminders", "remind_again", "note_mistake", "not_me",
-              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes", "make_notes", "plan_meeting", "meetings", "research", "read_sheet", "change_sheet"}  # these don't touch the screen
+              "weather", "brief", "watches", "open_apps", "find_files", "read_document", "arrange_files", "claude_limit", "tell_time", "copied", "forget_copied", "tell_when_claude_done", "take_notes", "stop_notes", "make_notes", "plan_meeting", "meetings", "research", "read_sheet", "change_sheet", "check_code", "test_website", "coder_says"}  # these don't touch the screen
 STEP_TOOLS = ("click", "type_text", "press_keys", "scroll", "switch_window", "minimize_window", "open_app", "open_url", "open_file", "wait", "sound")
 ROUTINE_TOOLS = (*STEP_TOOLS, "arrange_windows", "full_screen", "pc", "close_apps")  # what a routine can do besides
 ALONE = {"open_app", "open_url", "open_file", "sound", "arrange_windows", "pc", "close_apps"}  # these don't need the step before, so one that fails holds up nothing
 SWITCHED = {"brightness", "bluetooth", "wifi", "dark mode"}  # of the PC, in a routine
-UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "follow_on", "settle_offer", "watches", "claude_limit", "tell_time", "copied", "meetings", "read_sheet"}
+UNTOLD = {"look_at_screen", "wait", "recall", "laptop_status", "open_apps", "find_files", "selected_files", "project_changes", "reminders", "weather", "brief", "show_numbers", "hide_numbers", "do_steps", "run_routine", "follow_way", "follow_on", "settle_offer", "watches", "claude_limit", "tell_time", "copied", "meetings", "read_sheet", "coder_says", "check_code", "test_website"}
 # In these, Enter sends what you wrote. Shift+Enter only begins a new line.
 CHATS = {"whatsapp.exe", "whatsapp.root.exe", "slack.exe", "ms-teams.exe", "teams.exe", "discord.exe", "telegram.exe", "signal.exe", "messenger.exe",
          "claude.exe", "chatgpt.exe", "copilot.exe"}
@@ -77,6 +83,7 @@ ASSISTANTS = {"claude.exe", "chatgpt.exe", "copilot.exe"}  # what you ask there 
 CHAT_PAGES = re.compile(r"\b(WhatsApp|Messenger|Discord|Slack|Telegram|Instagram|Microsoft Teams)\b")  # the same in a browser
 SEND_BUTTON = re.compile(r"\W*(?:press enter to )?send(?: (?:now|message|mail|email|reply))?\W*(?:\(.*|ctrl.*)?", re.I)
 SENT = "sent what you dictated"
+ASKS_TO_SEND = re.compile(r"(?:(?:shall|should|can|may) i|do you want me to|want me to|would you like me to) (?:now )?send (?:it|this|that|the (?:message|reply|mail|email))(?: now)?(?: to [\w' ]{1,40})?\?", re.I)
 TYPED_LETTERS = 3000  # a longer text that you copied is pasted by Windows
 NO_FIELD_SECONDS = 40  # how long dictated words wait until you click where they should go
 NOTED = "put it on the fix list"
@@ -215,6 +222,17 @@ DECLARATIONS = [
     tool("fix_code", "Let Claude Code find and fix a bug, or change something in the code of a project, by itself. It takes some minutes: say so first. undo takes it all back. "
          "For “ask the AI to fix this”.", ["request"],
          request=s("What is wrong or wanted, complete: the exact words of the error, the file and line, what they did, what should happen"), name=s("The project, if it isn't the one in VS Code")),
+    tool("check_code", "A second Claude reads through the code of a project and changes nothing: for a question about the code, for documentation, or for “check the requirements against the code”. It takes a minute or more: say so first. "
+         "With save_as the text goes straight into a Word document: don't write it out again.", ["request"],
+         request=s("What to find out or write, complete: for documentation also for whom it is and what belongs into it"), name=s("The project, if it isn't the one in VS Code"),
+         requirements=s("The full path of the document with the requirements, if the code is to be checked against it: it is read there, don't read it first. If they named no file, look with find_files for requirements, specification or brief, and take the only one that fits"), save_as=s("The name of a Word document for the result, if they want one")),
+    tool("test_website", "Test a website by itself, without a window: opens up to 12 of its pages and finds broken links and pictures, errors, slow pages, and what doesn't fit on a phone. It clicks and sends nothing. "
+         "For “test the website”, also with a report: it does both in one go, so just do it. To try out one task on it, such as signing up, use the screen.", [], address=s("Its address. Leave it out for the one that runs on this laptop"), pages=n("How many pages at most"),
+         save_as=s("The name of a Word document for the report, if they want one")),
+    tool("tell_coder", "Give Claude Code or Codex in VS Code something to do, for “tell Claude in VS Code to …” or “ask Codex …”. It writes into the box of their panel and sends it. Write what they want as a clear prompt, with all "
+         "that they said and nothing that they didn't. Only for what they want sent now: never send an earlier prompt again because they speak of another window. Don't click there yourself.", ["text"], text=s("The whole prompt"), whom=s("Which one", enum=["claude", "codex"]), project=s("The project, if several windows of VS Code are open")),
+    tool("coder_says", "What Claude Code or Codex said last in VS Code or a terminal, whether it is finished, and what it asks. For “what did Claude say” and “is Codex done”. Nothing needs to be open.", [],
+         whom=s("Leave it out for the one that was at work last", enum=["claude", "codex"]), project=s("Only this project")),
     tool("project_changes", "What has changed in a code project since the last commit, its branch, and what isn't pushed yet. Use it before a commit.", [],
          name=s("The project, if it isn't the one in VS Code"), show=b("Also the changed lines, to write a good message")),
     tool("commit", "Commit the changes in a code project, on this laptop only. undo takes it back.", ["message"], message=s("What changed and why, in the style of a good commit message"),
@@ -247,7 +265,7 @@ DECLARATIONS = [
     tool("sound", "The volume, and whatever is playing in any app.", ["action"],
          action=s("What to do", enum=["set", "louder", "quieter", "mute", "unmute", "play", "pause", "next", "previous"]),
          volume=n("For set: 0 to 100")),
-    tool("full_screen", "Make the video in the browser fill the screen, or leave that. It finds the player's button by itself, also while it is hidden, and checks that it worked.", [], on=b("False to leave the full screen")),
+    tool("full_screen", "Make the video in the browser fill the screen, or leave that. “Exit the video” means this while it fills the screen. It finds the player's button by itself, also while it is hidden, and checks that it worked.", [], on=b("False to leave the full screen")),
     tool("subtitles", "Switch the subtitles of the video in the browser on or off.", ["on"], on=b("True for on")),
     tool("wait", "Wait for something to load, then look again.", ["seconds"], seconds=n("1 to 10. With until, the longest: up to 20"),
          until=s("Go on as soon as a control or words with this name are on the screen")),
@@ -378,7 +396,7 @@ def why(error: Exception) -> str:
 STILL_THEIRS = "not sent: that message goes only when they say so themselves. They have just been told again whom it is for and what it says. Answer only with (done)"
 
 
-class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Writing, Coding, Asking, Drawing, Playing, Undoing, Researching, Sheets, Onward):
+class Tools(Prompting, Testing, Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Writing, Coding, Asking, Drawing, Playing, Undoing, Researching, Sheets, Onward):
     def __init__(self, desktop: Desktop, memory: Memory, notify: Callable[[dict], None], config=None):
         super().__init__()
         self.desktop, self.memory, self.notify = desktop, memory, notify
@@ -391,6 +409,9 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         self.answer_reminder: Callable[[str], Awaitable[str]] | None = None
         self.said = ""  # what the user has said last
         self._by_heart = False  # these steps are yours, from a routine
+        self._hit = ""  # what the last click hit
+        self._doubted = ("", (0, 0))  # what was not clicked, because it is called something else than what was wanted
+        self._loose = ("", -1)  # what would have been typed into no field, and for which request
         self.acted = 0  # how many steps have been taken for that
         self._typed_in = (0, 0.0)  # the window that Claude has typed in last, and when
         self.sayings: list[str] = []  # and all of it that belongs to this request
@@ -537,6 +558,24 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             if not (quick and "error" in result):  # then the AI takes over, and nothing has been done
                 self.tell(name, args, result)
 
+    def _evidence(self, name: str, args: dict) -> str:
+        """What a step aimed at, what it hit and where, so that a mistake on the fix list can be repeated. It stays on the laptop, like the history."""
+        aimed = ", ".join(f"{k} {str(v)[:80]}" for k, v in args.items() if k not in ("text", "cannot_undo") and v not in ("", None, False))
+        hit, self._hit = self._hit, ""
+        where = f"{self._front.process}: {self._front.title[:80]}" if self._front else ""
+        return f"{name} ({aimed})" + f", hit {hit}" * bool(hit) + f", then in {where}" * bool(where)
+
+    def _aimed_wrong(self, what: str, label: str, point: tuple[int, int]) -> str:
+        """Nothing in what it is after is written on what it would hit, but on something else that is there. "Search" would have hit "Temporary chat"."""
+        after, there = set(plain(what).split()) - EMPTY_WORDS, set(plain(label).split())
+        if not after or not there or any(a in t or t in a for a in after for t in there):
+            return ""
+        fits = [e for e in self.desktop.elements.values() if e.kind in PRESSED and after <= set(plain(e.name).split())]
+        if not fits or self._doubted == (label, point):  # it has been told, and means this one
+            return ""
+        self._doubted = label, point
+        return f"NOT clicked, because “{label[:60]}” is there, and nothing about {what!r}. It may be {' or '.join(f'{e.id} “{e.name[:60]}”' for e in fits[:3])}. If you do mean “{label[:60]}”, click it once more"
+
     def tell(self, name: str, args: dict, result: dict) -> None:
         """Write down for the history what was done, in words for the user."""
         if "error" not in result:
@@ -569,7 +608,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             text = f"saved “{args.get('text') or args.get('name')}”"
         else:
             text = str(result.get("result", name)).replace("but nothing on the screen changed. Check that it worked", "but nothing changed on the screen")
-        self.memory.log(DID, text[:300])
+        self.memory.log(DID, text[:300], self._evidence(name, args) if name in AIMED else "")
 
     async def act(self, function, *args, patience: float = 0.4, here: bool = True) -> bool:
         """Do something, wait for the screen to settle, and say whether anything visibly changed. here: it goes to the window in front."""
@@ -629,7 +668,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                     if name and not known and not to_type and (near := await self.hands(self.desktop.locate_nearly, name)):
                         return near
                     raise
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.08)  # it is there as soon as it shows
 
     async def spots(self, wanted: list[tuple[str, int, int]]) -> list[tuple[int, int]]:
         """Where to click for things that are only in the picture: what they are, and roughly where."""
@@ -925,7 +964,13 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         else:
             raise ValueError("give an element number, a name, or x and y")
         same = (label, point, button, double)
-        window = (await self.hands(d.window)).handle
+        front = await self.hands(d.window)
+        window = front.handle
+        self._hit = f"{found.kind if found else 'in the picture'} “{label[:80]}” at {point[0]},{point[1]}"
+        if (element is not None or x is not None) and (doubt := self._aimed_wrong(what, label, point)):
+            return await self.seen(doubt)
+        if front.process in BROWSERS and plain(label) == "close" and not THE_BROWSER.search(" ".join([*self.sayings, self.said])) and await self.hands(d.closes_window, *point):
+            raise PermissionError("that closes the whole browser with all its pages, and they haven't said so. For this page alone it is ctrl+w, and to leave a video that fills the screen, full_screen")
         if self._useless.get(same, 0) >= 2:
             raise RuntimeError("you have clicked this twice and nothing happened, so it was not clicked again. Do something "
                                "else, or tell the user what is in the way")
@@ -943,6 +988,10 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
             self._cleared = None
         # What did nothing without the mouse may need a real click.
         changed = await self.act(d.click, *point, button, 2 if double else 1, True, found, same in self._useless or same == self._in_vain)
+        if not changed and found and found.kind in ("Edit", "ComboBox") and button == "left" and await self.hands(d.has_cursor, found):
+            self._useless.pop(same, None)
+            self.did(f"clicked {found.kind} “{label or what}”")
+            return await self.seen(f"clicked {label or what}. The cursor is in it now")
         # A button that only lights up under the pointer didn't do anything either.
         before, self._clicked = self._clicked, (same, d.view)
         if changed and before != self._clicked:
@@ -1000,6 +1049,9 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         if field.get("password"):
             raise PermissionError("this is a password field. Ask the user to fill it in themselves")
         terminal = await self.hands(d.in_terminal)
+        if not into and field and not field.get("text_field") and not field.get("box") and self._loose != (text, self.request) and (await self.hands(d.window)).process in BROWSERS:
+            self._loose = text, self.request  # letters are shortcuts there: they could archive a mail. A page that hides its field gets it the second time
+            raise LookupError("the cursor is in no text field, so nothing was typed. Say into which field with into. If you can see that the cursor is in one, type it once more")
         if press_enter and await self.leave_it_to_them(enter=await self.hands(self._enter_sends, field)):
             return {"result": STILL_THEIRS}
         front, chat = await self.hands(d.window), None
@@ -1098,7 +1150,8 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
     def may_send(self) -> bool:
         """You have just said "send it", about what Jellivo has typed here and you have seen: that is your yes. In a chat with an AI, nobody else reads it."""
         front, (window, since) = self.desktop.window(), self._typed_in
-        yours = front.handle == window and time.monotonic() - since < WAITS_SECONDS and self.acted == 0 and dictation.sort(FIRST_YES.sub("", self.said, count=1))[1] == "send"
+        told = dictation.sort(FIRST_YES.sub("", self.said, count=1))[1] == "send" or self._yes_to_sending()  # "Shall I send it?" "Yes": asking a second time helps nobody
+        yours = front.handle == window and time.monotonic() - since < WAITS_SECONDS and self.acted == 0 and told
         return not self.desktop.in_terminal() and (yours or front.process in ASSISTANTS)
 
     def in_chat(self) -> bool:
@@ -1286,7 +1339,7 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
         changed = await self.act(d.scroll, dx * amount, dy * amount)
         if changed and x is None:
             self.did(f"scrolled {direction}", self._simply("I scrolled back", self._scroll_back, SCROLLS[direction], amount), minor=True)
-        return await self.seen("scrolled" if changed else "this is the end of the page")
+        return await self.seen(f"scrolled {direction}" if changed else "this is the end of the page")
 
     async def do_drag(self, x1: int, y1: int, x2: int, y2: int, start: str = "the start", end: str = "the end") -> dict:
         changed = await self.act(self.desktop.drag, *await self.spots([(start, x1, y1), (end, x2, y2)]))
@@ -1427,6 +1480,11 @@ class Tools(Messaging, Attending, Arranging, Switches, Films, Forms, Filing, Wri
                 "apps": [{"name": a.name, "takes": size(a.mb), "windows": [t[:70] for _, t in a.windows[:4]]} for a in shown],
                 "without_a_window": [{"name": a.name, "takes": size(a.mb)} for a in hidden],
                 "result": "Closing an app frees about what it takes. Ask them which ones"}
+
+    def _yes_to_sending(self) -> bool:
+        """A plain yes to "Shall I send it?", when that was the last thing they heard."""
+        last = next((h["answer"].strip() for h in self.memory.history(2) if h["answer"].strip()), "")
+        return bool(ASKS_TO_SEND.fullmatch(asked := self._yes_to()) and last.endswith(asked))
 
     def _yes_to(self) -> str:
         """The question that they have just answered with a plain yes, or nothing."""

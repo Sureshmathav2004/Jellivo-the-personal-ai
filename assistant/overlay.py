@@ -16,6 +16,8 @@ from PIL import Image, ImageDraw, ImageFont
 COLOUR, INK = (92, 70, 245, 255), (255, 255, 255, 255)
 ARROW = [(0, 0), (0, 25), (6, 19.5), (9.8, 28), (14.6, 26), (10.8, 17.8), (18.5, 17.8)]
 STAYS_SECONDS = 1.6
+FADE_SECONDS, RING_SECONDS = 0.18, 0.32
+RING = 26  # how far the ring around a click grows
 Box = tuple[int, int, int, int]
 
 
@@ -42,6 +44,26 @@ def pointer(label: str, scale: float) -> Image.Image:
         draw.rounded_rectangle((left, top, left + wide + 12 * scale, top + 20 * scale), 6 * scale, COLOUR)
         draw.text((left + 6 * scale, top + 10 * scale), label, INK, letters, anchor="lm")
     return image
+
+
+def eased(t: float) -> float:
+    """The way a hand moves: it sets off gently and arrives gently."""
+    t = min(max(t, 0.0), 1.0)
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def travel(x0: int, y0: int, x: int, y: int) -> float:
+    """Seconds for this way. A long one takes longer, but never long."""
+    return min(0.32, 0.12 + ((x - x0) ** 2 + (y - y0) ** 2) ** 0.5 / 6000)
+
+
+def ring(part: float, scale: float) -> Image.Image:
+    """What spreads from the place that was clicked, a part of the way."""
+    big, wide = 3, round(2 * RING * scale) + 4
+    image = Image.new("RGBA", (wide * big, wide * big), (*COLOUR[:3], 0))
+    far, middle = (0.25 + 0.75 * part) * RING * scale * big, wide * big / 2
+    ImageDraw.Draw(image).ellipse((middle - far, middle - far, middle + far, middle + far), (*COLOUR[:3], round(70 * (1 - part))), (*COLOUR[:3], round(230 * (1 - part))), max(1, round(3 * scale * big * (1 - part / 2))))
+    return image.resize((wide, wide), Image.LANCZOS)
 
 
 def badges(size: tuple[int, int], marks: list[tuple[int, Box]], scale: float) -> Image.Image:
@@ -86,7 +108,7 @@ def see_through(u, kind: str = "Static") -> int:
 
 
 class Overlay:
-    """Two see-through windows, in a thread that does nothing else."""
+    """Three see-through windows, in a thread that does nothing else."""
 
     def __init__(self):
         self.unseen = False  # do pictures of the screen leave it out?
@@ -96,7 +118,7 @@ class Overlay:
 
     def point(self, x: int, y: int, label: str, scale: float) -> None:
         """Glide there. Nobody waits for it."""
-        self._do(lambda: self._glide(x, y, pointer(label, scale)))
+        self._do(lambda: self._glide(x, y, pointer(label, scale), scale))
 
     def number(self, left: int, top: int, size: tuple[int, int], marks: list[tuple[int, Box]], scale: float) -> None:
         self._do(lambda: self._draw(self._badges, badges(size, marks, scale), left, top))
@@ -118,8 +140,8 @@ class Overlay:
         from ctypes import wintypes
 
         self._user32, self._gdi32 = u, g = windows_own()
-        self._arrow, self._badges = see_through(u), see_through(u)
-        self.unseen = all([u.SetWindowDisplayAffinity(window, 0x11) for window in (self._arrow, self._badges)])
+        self._arrow, self._badges, self._ring = see_through(u), see_through(u), see_through(u)
+        self.unseen = all([u.SetWindowDisplayAffinity(window, 0x11) for window in (self._arrow, self._badges, self._ring)])
         self._number = ctypes.windll.kernel32.GetCurrentThreadId()
         message, timer = wintypes.MSG(), 0x113
         u.PeekMessageW(ctypes.byref(message), None, 0, 0, 0)  # only now can others send it messages
@@ -133,24 +155,52 @@ class Overlay:
             if message.message == timer and not message.hWnd:
                 u.KillTimer(None, message.wParam)
                 if time.monotonic() > self._until:
-                    self._hide(self._arrow)
+                    self._fade()
             u.DispatchMessageW(ctypes.byref(message))
 
-    def _glide(self, x: int, y: int, image: Image.Image) -> None:
+    def _frame(self) -> None:
+        """Until the screen shows the next picture, so that a movement is as even as the screen can be."""
+        try:
+            if ctypes.windll.dwmapi.DwmFlush() == 0:
+                return
+        except (AttributeError, OSError):
+            pass
+        time.sleep(0.008)
+
+    def _frames(self, seconds: float):
+        """How far it is, from 0 to 1, for each picture of the screen. By the clock, so a busy laptop shows fewer of them and not a slower movement."""
+        began = time.monotonic()
+        while (t := (time.monotonic() - began) / seconds) < 1:
+            yield t
+            self._frame()
+        yield 1.0
+
+    def _fade(self) -> None:
+        for t in self._frames(FADE_SECONDS):
+            if not self._jobs.empty():  # it is needed again
+                break
+            self._draw(self._arrow, self._image, *self._at, solid=round(255 * (1 - t)))
+        self._hide(self._arrow)
+
+    def _glide(self, x: int, y: int, image: Image.Image, scale: float = 1.0) -> None:
         x0, y0 = self._at or (x + 60, y + 60)
-        self._at, self._until = (x, y), time.monotonic() + STAYS_SECONDS - 0.1
+        self._at, self._until, self._image = (x, y), time.monotonic() + STAYS_SECONDS - 0.1, image
         self._draw(self._arrow, image, x0, y0)
-        for i in range(1, 13):
-            t = i / 12
-            ease = t * t * (3 - 2 * t)
-            self._user32.SetWindowPos(self._arrow, -1, round(x0 + (x - x0) * ease), round(y0 + (y - y0) * ease), 0, 0, 0x1 | 0x10)  # only move
-            time.sleep(0.012)
+        for t in self._frames(travel(x0, y0, x, y)):
+            far = eased(t)
+            self._user32.SetWindowPos(self._arrow, -1, round(x0 + (x - x0) * far), round(y0 + (y - y0) * far), 0, 0, 0x1 | 0x10)  # only move
+        for t in self._frames(RING_SECONDS):
+            if not self._jobs.empty():  # the next one comes first
+                break
+            spread = ring(t, scale)
+            self._draw(self._ring, spread, x - spread.width // 2, y - spread.height // 2)
+        self._hide(self._ring)
         self._user32.SetTimer(None, 0, round(STAYS_SECONDS * 1000), None)
 
     def _hide(self, window: int) -> None:
         self._user32.ShowWindow(window, 0)
 
-    def _draw(self, window: int, image: Image.Image, left: int, top: int) -> None:
+    def _draw(self, window: int, image: Image.Image, left: int, top: int, solid: int = 255) -> None:
         u, g, (wide, high) = self._user32, self._gdi32, image.size
         alpha = image.getchannel("A")
         flat = Image.new("RGB", image.size)
@@ -165,7 +215,7 @@ class Overlay:
             ctypes.memmove(bits, pixels, len(pixels))
             old = g.SelectObject(memory, bitmap)
             place, size, start = (ctypes.c_int32 * 2)(left, top), (ctypes.c_int32 * 2)(wide, high), (ctypes.c_int32 * 2)(0, 0)
-            blend = (ctypes.c_ubyte * 4)(0, 0, 255, 1)
+            blend = (ctypes.c_ubyte * 4)(0, 0, solid, 1)
             if not u.UpdateLayeredWindow(window, screen, place, size, memory, start, 0, blend, 2):
                 raise ctypes.WinError()
             u.ShowWindow(window, 8)  # without taking the focus

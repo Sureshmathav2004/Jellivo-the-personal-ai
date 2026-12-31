@@ -20,6 +20,7 @@ from .config import DATA
 from .desktop import WINDOWS
 
 FINDS_SECONDS = 4.0  # how long it may look
+IN_A_FOLDER = 60  # how many things of one folder are listed
 MOST = 8  # files to tell of
 MANY = 30  # more than that at once take a tap on Allow
 KINDS = {"document": "pdf doc docx odt rtf txt md tex pages", "table": "xlsx xls ods csv", "slides": "pptx ppt odp", "picture": "jpg jpeg png gif webp bmp heic tif tiff svg",
@@ -370,7 +371,11 @@ class Filing:
         if not found:
             return {"result": f"nothing with that name{f' in {where}' if where else ''}. " + ("" if everywhere else "I haven't got through all folders yet. ") +
                     "Ask them for another word in its name, or in which folder it may be"}
-        best = [f for f in found if f.fits >= found[0].fits - 0.35][:MOST]
+        best = [f for f in found if f.fits >= found[0].fits - 0.35][:MOST if names else IN_A_FOLDER]  # "sort the files in there" needs every one of them
+        if where and not names:
+            rest = len(found) - len(best)
+            return {"folder": str(where), "found": [{"path": str(f.path), "changed": when(f.changed), **({"folder": True} if f.folder else {})} for f in best],
+                    "more": rest, "result": "the newest first. " + (f"{rest} more don't fit in here: ask for one kind or one folder at a time" if rest else "That is all there is in it" if everywhere else "I haven't got through all of it yet")}
         return {"found": [{"path": str(f.path), "changed": when(f.changed), **({"folder": True} if f.folder else {"size": large(f.size)})} for f in best],
                 "more": max(0, len(found) - len(best)), "result": "the best and newest first. If it isn't clear which one they mean, ask, with the names and the dates"}
 

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 LOOK_SECONDS = 3
 TAIL = 2_000_000  # such a file can grow to hundreds of megabytes, and only its end is needed
 LATELY = 15 * 60  # a session in which nothing was written for so long has ended somehow
+EARLIER = 12 * 3600
 LONG_ENOUGH = 45  # a shorter one you have most likely waited for
 SETTLED = 2.5  # after its last words, in case more comes
 QUICK = {"Edit", "Write", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep"}  # these are over at once, so if one isn't, you have to allow it
@@ -45,6 +46,8 @@ class Session:
     waits: dict[str, tuple[str, float, str]] = field(default_factory=dict)  # tools that haven't answered: which, since when, and what is asked
     told: set[str] = field(default_factory=set)
     looked: int = 0
+    who: str = "claude"  # or codex
+    last: float = 0  # when it was written to last
 
     @property
     def project(self) -> str:
@@ -57,14 +60,19 @@ class News:
     project: str
     text: str
     took: float
+    who: str = "claude"
 
     @property
     def title(self) -> str:
-        return (f"Claude has finished in {self.project}" if self.kind == "finished" else f"Claude needs you in {self.project}") if self.project else "Claude has finished" if self.kind == "finished" else "Claude needs you"
+        return f"{self.who.title()} {'has finished' if self.kind == 'finished' else 'needs you'}" + (f" in {self.project}" if self.project else "")
 
 
 def home() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
+def codex_home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
 
 
 def one_sentence(text: str, most: int = 170) -> str:
@@ -121,6 +129,26 @@ def follow(session: Session, entry: dict) -> None:
         session.ended = 0
 
 
+def follow_codex(session: Session, entry: dict) -> None:
+    """One line of a file of Codex. It says plainly when a task begins and when it is complete."""
+    about, when = entry.get("payload"), _when(entry)
+    if not isinstance(about, dict):
+        return
+    kind = about.get("type")
+    if entry.get("type") in ("session_meta", "turn_context"):
+        session.folder = str(about.get("cwd") or session.folder)
+    elif entry.get("type") != "event_msg":
+        return
+    elif kind in ("task_started", "turn_started"):
+        session.began, session.said, session.ended, session.waits, session.looked = when, "", 0, {}, 0
+    elif kind == "agent_message":
+        session.said = str(about.get("message") or session.said)
+    elif kind in ("task_complete", "turn_complete"):
+        session.said, session.ended = str(about.get("last_agent_message") or session.said), when
+    elif kind == "turn_aborted":  # you stopped it, so you know
+        session.began, session.ended = 0, 0
+
+
 def _question(use: dict) -> str:
     given = use.get("input") if isinstance(use.get("input"), dict) else {}
     if use.get("name") == "ExitPlanMode":
@@ -130,31 +158,41 @@ def _question(use: dict) -> str:
 
 
 class Coders:
-    def __init__(self, desktop: Desktop, on, folder: Path | None = None):
+    def __init__(self, desktop: Desktop, on, folder: Path | None = None, codex: Path | None = None):
         self.desktop, self.on, self.folder = desktop, on, folder or home()
+        self.codex = codex or (codex_home() if not folder else None)
         self.sessions: dict[str, Session] = {}
         self.wanted = False  # you have asked to be told about the next one, whatever you do meanwhile
         self._begun = time.time()
 
-    def _files(self) -> list[tuple[str, int, float]]:
+    def _files(self, within: float) -> list[tuple[str, int, float]]:
         found = []
         try:
             for project in os.scandir(self.folder):
                 if project.is_dir():
                     for f in os.scandir(project.path):
-                        if f.name.endswith(".jsonl") and time.time() - (about := f.stat()).st_mtime < LATELY:
+                        if f.name.endswith(".jsonl") and time.time() - (about := f.stat()).st_mtime < within:
                             found.append((f.path, about.st_size, about.st_mtime))
         except OSError:  # there is none, or one was just moved
             pass
+        try:
+            days = sorted(self.codex.glob("*/*/*"), reverse=True)[:2] if self.codex else []  # year, month, day
+            for f in (f for day in days for f in day.glob("rollout-*.jsonl")):
+                if time.time() - (about := f.stat()).st_mtime < within:
+                    found.append((str(f), about.st_size, about.st_mtime))
+        except OSError:
+            pass
         return found
 
-    def read(self) -> None:
-        """What has been added since the last time."""
-        there = self._files()
-        for path, size, _ in there:
-            session = self.sessions.setdefault(path, Session())
+    def read(self, long_ago: bool = False) -> None:
+        """What has been added since the last time. long_ago: also what ended earlier today."""
+        there = self._files(EARLIER if long_ago else LATELY)
+        for path, size, changed in there:
+            who = "codex" if self.codex and Path(path).is_relative_to(self.codex) else "claude"
+            session = self.sessions.setdefault(path, Session(who=who))
             if size < session.at:  # it was written anew
-                self.sessions[path] = session = Session()
+                self.sessions[path] = session = Session(who=who)
+            session.last = changed
             if size == session.at:
                 continue
             with open(path, "rb") as file:
@@ -168,7 +206,7 @@ class Coders:
                 except ValueError:
                     continue
                 if isinstance(entry, dict):
-                    follow(session, entry)
+                    (follow_codex if who == "codex" else follow)(session, entry)
                     if skipped and not session.began and session.waits:  # it was at work already, only what you asked for isn't in this part
                         session.began = _when(entry)
         for path in self.sessions.keys() - {p for p, _, _ in there}:
@@ -190,7 +228,7 @@ class Coders:
                     continue
                 took, s_ended, s.began = s.ended - s.began, s.ended, 0
                 if s_ended > max(self._begun, now - LATELY) and (self.wanted or self.on() and took >= LONG_ENOUGH and not self._watching()):
-                    news.append(News("finished", s.project, one_sentence(s.said), took))
+                    news.append(News("finished", s.project, one_sentence(s.said), took, s.who))
                 continue
             if not s.waits or not (self.wanted or self.on()) or self._watching():
                 continue  # and if you go away while it still asks, you are told then
@@ -198,7 +236,7 @@ class Coders:
                 if number in s.told or since < max(self._begun, now - LATELY) or not self._needs_you(s, tool, now - since):
                     continue
                 s.told.add(number)
-                news.append(News("asks", s.project, " ".join(question.split())[:250] or "It wants your OK before it goes on.", now - s.began))
+                news.append(News("asks", s.project, " ".join(question.split())[:250] or "It wants your OK before it goes on.", now - s.began, s.who))
                 break
         if any(n.kind == "finished" for n in news):
             self.wanted = False
